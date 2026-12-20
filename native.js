@@ -6,12 +6,15 @@
   const app=typeof Capacitor!=='undefined'&&Capacitor.isNativePlatform?.()?Capacitor.Plugins?.App:null;
   // Dialogs in the order they were opened; the last one is on top.
   const stack=[];
+  // The second tap of a double tap must not press the bar that was under the sheet.
+  let closedAt=-1e9;
+  document.addEventListener('click',e=>{if(e.isTrusted&&performance.now()-closedAt<350&&e.target.closest('.tabbar,.dock')){e.preventDefault();e.stopPropagation()}},true);
   const show=HTMLDialogElement.prototype.showModal;
   HTMLDialogElement.prototype.showModal=function(...a){
     show.apply(this,a);
     const i=stack.indexOf(this);if(i>=0)stack.splice(i,1);
     stack.push(this);
-    this.addEventListener('close',()=>{const j=stack.indexOf(this);if(j>=0)stack.splice(j,1)},{once:true});
+    this.addEventListener('close',()=>{closedAt=performance.now();const j=stack.indexOf(this);if(j>=0)stack.splice(j,1)},{once:true});
   };
   // Same path as the Escape key: a cancel the page may refuse, then close.
   function back(){

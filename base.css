@@ -10,6 +10,8 @@
   --gutter:clamp(16px,4vw,48px);
   color-scheme:light;
 }
+/* iPhone: do not enlarge text by itself after the phone was turned sideways. */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){
   --page:#0E1923;--surface:#192C3A;--text:#E6F1FA;--text-2:#B0C4D3;--line:#364D60;--edge:rgba(176,196,211,.46);
   --primary:#72DFC6;--primary-press:#9BEAD8;--on-primary:#092E29;--selected:#163E3B;

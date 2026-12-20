@@ -39,7 +39,7 @@ let rows=[],cards=new Map(),voids=new Map(),moved=new Set(),log=false,scope='',r
 const U=PharmacyUnits,S=StockSession;
 let coverage='',verifyKey='';
 // Paper transcription status: separate dated events, never a stock movement.
-let paperMode=false,paperDoneTab=false,paperAll=false,focusAt=0,paperBusy=false,lastPaper=null,paperState=new Map(),toastTimer=0;
+let paperMarked=-1e9,paperMode=false,paperDoneTab=false,paperAll=false,focusAt=0,paperBusy=false,lastPaper=null,paperState=new Map(),toastTimer=0;
 const paperTokens=new Map();
 const signed=n=>L.ltr(n>0?'+'+num(n):n<0?'−'+num(-n):'0');
 // Balance before the entry, also for counts that set the balance.
@@ -79,7 +79,7 @@ async function reload(message=''){
      cards.set(r.item,{...r,latest:r.kind==='receipt'&&!voids.has(r.seq)?r.quantity:prev?.latest});
    }
    ready=true;notice(message);render();return true;
- }catch(e){notice((message?message+' ':'')+T('Ledger not up to date.')+' '+(e.message.startsWith('Unexpected')?'':L.error(e.message))+' '+T('Select Refresh.'),true);return false}
+ }catch(e){notice((message?message+' ':'')+T('Ledger not up to date.')+' '+(/^[A-Z].*\.$/.test(e.message)?L.error(e.message):'')+' '+T('Select Refresh.'),true);return false}
  finally{loading=false;$('refresh').disabled=false;$('receive').disabled=$('newEntry').disabled=!ready;}
 }
 const synonyms=new Map();
@@ -140,7 +140,7 @@ async function saveRule(clear){
  if(setting)return;
  setting=true;$('limitForm').inert=true;
  try{
-   const {status,data}=await StockStore.post({kind:'limits',seq:editingLimit.seq,minimum:Number(StockMath.digits($('minimum').value)),reorder:Number(StockMath.digits($('reorder').value)),clear});
+   const {status,data}=await StockStore.post({kind:'limits',seq:editingLimit.seq,stamp:editingLimit.stamp,minimum:Number(StockMath.digits($('minimum').value)),reorder:Number(StockMath.digits($('reorder').value)),clear});
    if(status!==200||!data.saved)throw Error(data.error||'Could not save.');
    $('limits').close();await reload(T(clear?'Stock limits turned off.':'Stock limits saved.'));
  }catch(e){$('limitError').textContent=L.error(e.message)}
@@ -202,10 +202,10 @@ async function setPaper(seq,copied){
  const token=paperTokens.get(k)||crypto.randomUUID();paperTokens.set(k,token);
  paperBusy=true;$('paperView').inert=true;
  try{
-  const {status,data}=await StockStore.post({kind:'paper',seq,copied,token});
+  const {status,data}=await StockStore.post({kind:'paper',seq,stamp:rows.find(r=>r.seq===seq)?.stamp,copied,token});
   if(status!==200||!data.saved){const err=Error(data.error||'Status not confirmed.');err.definite=status===409||status===400;throw err}
   paperTokens.delete(k);lastPaper={seq,copied};
-  await reload();
+  await reload();paperMarked=performance.now();
   toast(T(copied?'{n} marked as copied. Balance unchanged.':'{n} moved back to To copy. Balance unchanged.',{n:L.ref(seq)}));
   $('paperItems').querySelector('.pCopy')?.focus({preventScroll:true});
  }catch(err){
@@ -220,7 +220,8 @@ $('paperView').onclick=e=>{
  if(b.dataset.all){paperAll=!paperAll;render();return}
  if(b.dataset.focus){focusAt=Number(b.dataset.focus);render();$('paperItems').querySelector('.paperItem')?.scrollIntoView({block:'nearest'});return}
  if(b.id==='paperUndoBtn'&&lastPaper){$('paperUndo').hidden=true;setPaper(lastPaper.seq,!lastPaper.copied);return}
- if(b.dataset.copy)setPaper(Number(b.dataset.copy),true);
+ // The next line appears under the finger: the second tap of a double tap must not mark it too.
+ if(b.dataset.copy&&performance.now()-paperMarked>700)setPaper(Number(b.dataset.copy),true);
  if(b.dataset.uncopy)setPaper(Number(b.dataset.uncopy),false);
 };
 function go(paper){shown=part;paperMode=paper;if(paper)scope='';$('paperUndo').hidden=true;$('moreMenu').open=false;render();scrollTo(0,0)}
@@ -288,8 +289,8 @@ function render(){
 function switchTo(history,card=''){
  shown=part;paperMode=false;log=history;scope=card;$('match').value='';$('filter').value='';render()
 }
-let backToCards=false;
-$('cards').onclick=()=>switchTo(false);$('historyBtn').onclick=()=>switchTo(true);$('all').onclick=()=>switchTo(!backToCards);
+let backToCards=false,listPlace=0;
+$('cards').onclick=()=>switchTo(false);$('historyBtn').onclick=()=>switchTo(true);$('all').onclick=()=>{switchTo(!backToCards);scrollTo(0,listPlace)};
 $('match').oninput=$('filter').onchange=()=>{shown=part;render()};
 $('openPrivacy').onclick=()=>{$('moreMenu').open=false;PharmacyPrivacy.open()};
 $('openGuide').onclick=()=>{$('moreMenu').open=false;PharmacyGuide.open()};
@@ -299,6 +300,10 @@ $('themeChoice').onclick=e=>{const b=e.target.closest('[data-theme-choice]');if(
 showTheme();document.addEventListener('themechange',showTheme);
 for(const b of document.querySelectorAll('[data-lang-choice]')){b.setAttribute('aria-pressed',String(b.dataset.langChoice===L.choice));b.onclick=()=>L.set(b.dataset.langChoice)}
 document.addEventListener('click',e=>{if($('moreMenu').open&&!e.target.closest('#moreMenu'))$('moreMenu').open=false});
+const menuButton=document.querySelector('#moreMenu summary');
+$('moreMenu').addEventListener('keydown',e=>{if(/^Esc/.test(e.key)&&$('moreMenu').open){$('moreMenu').open=false;menuButton.focus()}});
+// The chosen line disappears with the menu: give the sheet a button to return to.
+$('ledgerTools').addEventListener('click',()=>menuButton.focus({preventScroll:true}),true);
 $('receive').onclick=()=>open('receipt',cards.get(scope));
 $('newEntry').onclick=()=>open('count',cards.get(scope));
 $('sheet').onclick=$('watchList').onclick=e=>{
@@ -311,7 +316,7 @@ $('sheet').onclick=$('watchList').onclick=e=>{
  const r=rows.find(x=>x.seq===Number(b.dataset.card||b.dataset.add||b.dataset.reverse||b.dataset.limit||b.dataset.recount));if(!r)return;
  if(b.dataset.limit)return editLimit(cards.get(r.item));
  if(b.dataset.recount)return open('count',cards.get(r.item));
- if(b.dataset.card){backToCards=!log||!!b.closest('#watchList')&&!log;watchMode='';switchTo(true,r.item);scrollTo(0,0)}
+ if(b.dataset.card){backToCards=!log||!!b.closest('#watchList')&&!log;watchMode='';listPlace=scrollY;switchTo(true,r.item);scrollTo(0,0);$('all').focus({preventScroll:true})}
  if(b.dataset.add)open('receipt',cards.get(r.item));
  if(b.dataset.reverse)open('reversal',cards.get(r.item),null,r);
 };
@@ -321,7 +326,7 @@ let removal=null,removing=false;
 async function askRemove(seq,card){
  const r=rows.find(x=>x.seq===seq);if(!r||removing)return;
  if(saving||S.read('pending'))return notice(T('First check the entry that is not confirmed yet.'),true);
- removal={kind:'remove',seq,last:cards.get(r.item).seq,card};
+ removal={kind:'remove',seq,stamp:r.stamp,last:cards.get(r.item).seq,card};
  const own=rows.filter(x=>x.item===r.item),now=cards.get(r.item).balance,facts=[],onPaper=x=>paperState.get(x.seq)?.copied;
  let plan=null,problem='';
  try{const {status,data}=await StockStore.post({...removal,dry:true});if(status===200&&data.removed)plan=data;else problem=data.error||'Could not delete.'}catch{problem='Could not delete.'}
@@ -440,7 +445,8 @@ function lockCard(){
 function open(type,card,transfer=null,orig=null){
  if(!ready||saving||S.read('pending'))return;
  coverage='';verifyKey='';
- ackKey='';draft=transfer;reverse=orig;ticket=crypto.randomUUID();$('editForm').reset();
+ // One count is one entry: its own ID is used, so the same count open in two windows is never saved twice.
+ ackKey='';draft=transfer;reverse=orig;ticket=draft?.draftId||crypto.randomUUID();$('editForm').reset();
  $('known').replaceChildren(new Option(T('New medicine or item'),''));
  for(const c of cardList())$('known').add(new Option(display(c),String(c.seq)));
  $('known').value=card?String(card.seq):'';
@@ -527,7 +533,10 @@ function preview(){
  const repeated=k==='receipt'&&clean($('ref').value)&&rows.findLast(r=>r.item===item&&r.kind==='receipt'&&!voids.has(r.seq)&&clean(r.ref)===clean($('ref').value)&&clean(r.batch)===clean($('batch').value));
  // Reversing an entry from before a count moves the balance away from what was counted.
  const counted=reverse&&reverse.kind!=='count'&&rows.findLast(r=>r.item===item&&r.kind==='count'&&r.seq>reverse.seq&&!voids.has(r.seq)&&r.quantity===r.balance);
- const approval=[counted?T('Reverse {n} even though count {m} later confirmed {q}.',{n:L.ref(reverse.seq),m:L.ref(counted.seq),q:say(counted.quantity)}):'',changed?T('Use the original tally for {card} instead.',{card:display(d)}):'',repeated?T('Record a separate delivery despite matching receipt {n} ({q}).',{n:L.ref(repeated.seq),q:num(repeated.quantity)}):''].filter(Boolean).join(' ');
+ // Own items match without spaces, so "Glove S" finds the card "Gloves". Name that card and ask.
+ const loose=s=>String(s||'').trim().replace(/\s+/g,' ').toLowerCase(),typed=draft?.name||d.name;
+ const alike=prev&&own(d)&&!reverse&&U.normText(typed)===U.normText(prev.name)&&loose(typed)!==loose(prev.name);
+ const approval=[alike?T('Add this to your card {x}. For a different item, change the name.',{x:display(prev)}):'',counted?T('Reverse {n} even though count {m} later confirmed {q}.',{n:L.ref(reverse.seq),m:L.ref(counted.seq),q:say(counted.quantity)}):'',changed?T('Use the original tally for {card} instead.',{card:display(d)}):'',repeated?T('Record a separate delivery despite matching receipt {n} ({q}).',{n:L.ref(repeated.seq),q:num(repeated.quantity)}):''].filter(Boolean).join(' ');
  const check=JSON.stringify([approval,item,prev?.seq,q,k]);
  if(check!==ackKey){$('ack').checked=false;ackKey=check}
  $('ackWrap').hidden=!approval;$('ackText').textContent=approval;
@@ -547,7 +556,7 @@ function preview(){
    (draft?.needsCheck||changed?T('Product changed. Recheck the pack size and extras.')+' ':'')+
    (sizes?T('I verified the product and quantity, {sizes} per pack.',{sizes}):T('I verified the product and quantity.'));
  const msg=reverse&&!$('note').value.trim()?'Write the reason for the reversal.':!k?'Choose Physical count or Stock received.':k==='count'&&!coverage?'Answer whether this is all your stock.':partial?'Section subtotal only. No difference or balance change will be logged.':draft?.requireForm&&(!d.form||U.normText(d.form)==='other')?'Enter the dosage form printed on the pack.':!selected&&same.length>1?'Multiple matching cards. Select the correct stock card.':invalidVariant?'Select the product form or brand.':!selected&&U.conflict(v,d.strength)?'Check strength. This matches another product option.':wrongForm||(!selected&&v&&v.kind!=='unit'&&d.unit!==v.kind)?'The unit or dosage form does not match the selected product.':!reverse&&!own(d)&&U.placeholder(d.strength)?'Enter the strength on the pack.':exists?'This stock card already has movements. Choose Stock received for a delivery.':raw&&!allowed?'Enter a valid whole quantity.':next<0?'Insufficient stock. This would create a negative balance.':allowed&&!Number.isSafeInteger(next)?'Result exceeds the allowed quantity.':draft&&d.unit!==draft.unit?'The unit differs from the calculator. Check the stock card.':'';
- $('explanation').textContent=(msg?T(msg):k==='count'?!allowed?T('The balance will be set to what you counted.'):!prev?T('This starts the card at {q}.',{q:say(q)}):q===base?T('The count matches. The balance stays {q}.',{q:say(base)}):T('The balance will change from {a} to {q}. Difference: {d}.',{a:num(base),q:say(q),d:signed(q-base)+' '+unitOf(d,Math.abs(q-base))}):T(k==='receipt'?'Only enter newly delivered stock.':k==='opening'?'Enter existing stock once, before the first receipt.':reverse?'A correction is added. The original entry stays on the log.':'This quantity will be deducted from the balance.'))+(repeated?' '+T('This reference and batch already appear on this card. Check for a duplicate.'):'');
+ $('explanation').textContent=(msg?T(msg):k==='count'?!allowed?T('The balance will be set to what you counted.'):!prev?T('This starts the card at {q}.',{q:say(q)}):q===base?T('The count matches. The balance stays {q}.',{q:say(base)}):T('The balance will change from {a} to {q}. Difference: {d}.',{a:num(base),q:say(q),d:signed(q-base)+' '+unitOf(d,Math.abs(q-base))}):T(k==='receipt'?'Only enter newly delivered stock.':k==='opening'?'Enter existing stock once, before the first receipt.':reverse?'A correction is added. The original entry stays on the log.':'This quantity will be deducted from the balance.'))+(repeated?' '+T('This reference and batch already appear on this card. Check for a duplicate.'):'')+(draft&&!msg&&allowed&&!$('verifyProduct').checked&&(!approval||$('ack').checked)?' '+T('Tick the box below to save.'):'');
  $('post').textContent=saving?T('Saving…'):partial&&draft?T('Continue counting'):labels[k]||T('Choose an action');
  $('post').disabled=saving||!!msg||!allowed||!!approval&&!$('ack').checked||!!draft&&!$('verifyProduct').checked;
  if(partial&&draft)$('post').disabled=saving;
@@ -618,7 +627,7 @@ async function submitSaved(p,check=false,retry=false){
      }else notice(L.error(err.message)+' '+T('Refresh and review your count.'),true);
    }else{
      $('editor').close();pendingView(p);
-     notice(T(StockStore.mode==='device'?'The phone did not confirm the save. Check that it has free space, then tap Check and retry.':'Connection interrupted. Check the saved entry before retrying.'),true);
+     notice(T(StockStore.mode==='device'?'The phone did not confirm the save. Check that it has free space, then tap Check and retry. Until it is saved, keep Habba open and write the entry on paper.':'Connection interrupted. Check the saved entry before retrying.'),true);
    }
  }finally{
    saving=false;$('retrySave').disabled=false;$('entryContent').inert=false;

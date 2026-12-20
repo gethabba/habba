@@ -102,7 +102,7 @@ body:has(#stockDialog[open]){overflow:hidden}
 #gapGrid button[aria-pressed=true]{background:var(--missing);color:var(--missing-ink);border:1.5px dashed var(--missing-ink);box-shadow:none}
 #gapGrid button[aria-pressed=mixed]{background:var(--open);color:var(--open-ink);border:1px solid var(--open-ink);box-shadow:none}
 #gapEditor .gapKey{font-size:.88rem;margin:11px 0;justify-content:center;gap:15px;flex-wrap:wrap;color:var(--text-2)}
-.gapKey span:first-child:before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--primary);margin-inline-end:6px}
+
 .gapKey span:nth-child(2){color:var(--missing-ink)}
 #gapEditor .gapFoot{bottom:0;top:auto;background:var(--primary);color:var(--page);border:none;padding-block:14px max(14px,env(safe-area-inset-bottom))}
 #gapResult{font-size:1.15rem;overflow-wrap:anywhere}
@@ -568,3 +568,5 @@ input.typeOver{background:var(--selected)!important}
 #scOwn{margin-top:14px}#scOwnAsk,#scMine span{font-weight:600;color:var(--text)}
 #scMine span{flex:1 0 100%}
 #stockDialog #scMine button{color:var(--primary);font-weight:600;text-align:start}
+
+#stockDialog .menuList{width:min(300px,calc(100vw - 120px))}

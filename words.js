@@ -1,7 +1,13 @@
 /* Arabic for the website's own sentences. Loaded right after lang.js, before the page is drawn. */
 Object.assign(PharmacyLang.words,{
+  'Write every count in your paper register too. A phone or a browser can lose its data, and your counts here would then be gone.':'اكتب كل عدّ في سجلك الورقي أيضًا. قد يفقد الهاتف أو المتصفح بياناته، وعندها تضيع أعدادك هنا.',
+  'Back up often from the menu, and keep the file away from this phone.':'أنشئ نسخة احتياطية كثيرًا من القائمة واحفظ الملف خارج هذا الهاتف.',
+  'A phone or a browser can break, get lost or lose its data. Your entries here can then be gone for good. Back up often from the menu, and keep the file away from this phone.':'قد يتعطل الهاتف أو المتصفح أو يضيع أو يفقد بياناته. وعندها قد تختفي قيودك هنا نهائيًا. أنشئ نسخة احتياطية كثيرًا من القائمة واحفظ الملف خارج هذا الهاتف.',
   'Pharmacy stock counter':'عدّاد مخزون الصيدلية',
   'Count stock, keep a balance and see what to copy to paper. No account, and it works without internet.':'عدّ المخزون واحتفظ بالرصيد واعرف ما يجب نسخه إلى الورق. بلا حساب، ويعمل بلا إنترنت.',
+  'Your earlier entries are no longer in this browser. If you have a backup file, restore it.':'لم تعد قيودك السابقة موجودة في هذا المتصفح. إذا كان لديك ملف نسخة احتياطية فاستعده.',
+  'Habba cannot read the entries in this browser. Restore a backup file to continue.':'لا يستطيع حبّة قراءة القيود في هذا المتصفح. استعد ملف نسخة احتياطية للمتابعة.',
+  'Start again':'البدء من جديد',
   'Put Habba on your Home Screen first':'ضع حبّة على الشاشة الرئيسية أولًا',
   'Put Habba on your Home screen first':'ضع حبّة على الشاشة الرئيسية أولًا',
   'Open this page in Safari.':'افتح هذه الصفحة في Safari.',

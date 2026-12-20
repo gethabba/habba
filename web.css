@@ -18,6 +18,7 @@
 .front .lead{font-size:1.1rem;color:var(--text-2);line-height:1.55}
 .install{display:grid;gap:12px;padding:18px;border-radius:16px;background:var(--selected);line-height:1.5}.install[hidden]{display:none}
 .install ol{margin:0;padding-inline-start:24px;display:grid;gap:8px;font-weight:600}.install p{font-size:.94rem;color:var(--text-2)}
+.keepPaper{display:grid;gap:8px;padding:18px;border-radius:16px;background:var(--warn-bg);color:var(--warn-ink);line-height:1.5}
 .front p{margin:0}.frontActs{display:grid}.frontActs button{min-height:54px;font-size:1.05rem}
 #startStatus{color:var(--text-2)}#startStatus:empty{display:none}
 .front footer{display:grid;gap:8px;padding-top:18px;border-top:1px solid var(--line);color:var(--text-2);font-size:.92rem;line-height:1.5}

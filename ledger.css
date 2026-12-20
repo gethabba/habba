@@ -292,3 +292,9 @@ body{background:var(--page)}
 /* Sideways, the camera cut-out is beside the page. */
 .wrap,.dock{padding-left:max(var(--gutter),env(safe-area-inset-left,0px));padding-right:max(var(--gutter),env(safe-area-inset-right,0px))}
 @media print{.printOnly :is(th,td){overflow-wrap:anywhere}.printOnly :is(th,td):first-child{width:24%;min-width:42mm}.printOnly :is(th,td):not(:first-child,:last-child){overflow-wrap:normal}}
+
+.productHead span{overflow-wrap:anywhere}
+#paperDoneList .pRow{flex-wrap:wrap}#paperDoneList .pRow .grow{flex:1 1 120px}#paperDoneList .pRow .textBtn{margin-inline-start:auto}
+.bigText #paperDoneList .pRow .grow{flex-basis:60%}
+.bigText .menuTheme .seg{grid-auto-flow:row;grid-auto-columns:minmax(0,1fr)}
+.bigText .pageHead h1{font-size:1.3rem}

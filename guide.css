@@ -53,3 +53,7 @@
 .policyBody h3{margin:14px 0 0;font-size:1.05rem;color:var(--text)}
 .policyBody .policyLead{color:var(--text);font-size:1.1rem;font-weight:600}
 .policyBody .policyDate{margin-top:14px;font-size:.9rem}
+
+.bigText .artSave div{flex-wrap:wrap}
+.bigText .artSave em{margin-inline-start:auto}
+.bigText .artSave span{flex-basis:70%}

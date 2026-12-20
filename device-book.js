@@ -14,10 +14,13 @@ function key(d){
 // Own items, such as gloves: named by the person, with an optional size instead of a strength.
 const own=u=>u==='piece'||u==='box';
 function placeholder(s){return /unconfirmed|not (?:clear|visible|confirmed|legible)|unclear|unknown|verify|reference only|check (?:pack|label|sachet)|formulation varies/i.test(s.trim())}
+// Entry numbers start again after an erase or a restore. A page that was open before then sends the
+// time of the entry it shows, so it can never change another entry that now has the same number.
+const other=(row,d)=>d.stamp!==undefined&&row.stamp!==d.stamp;
 async function limits(db,owner,d){
  if(!Number.isSafeInteger(d.seq)||d.seq<=0)return {error:'Select a card.'};
- const card=await db.prepare('SELECT item FROM stock WHERE owner=? AND seq=?').bind(owner,d.seq).first();
- if(!card)return {error:'Card not found.'};
+ const card=await db.prepare('SELECT item,stamp FROM stock WHERE owner=? AND seq=?').bind(owner,d.seq).first();
+ if(!card||other(card,d))return {error:'Card not found.'};
  const {minimum,reorder}=d;
  if(d.clear===true){
    await db.prepare('DELETE FROM stock_limits WHERE owner=? AND item=?').bind(owner,card.item).run();
@@ -41,7 +44,8 @@ async function paper(db,owner,d){
    return row.seq===d.seq&&row.copied===copied?{saved:true,id:row.id}:{error:'This action was already used for another entry. Refresh before continuing.'};
  };
  const old=await replay();if(old)return old;
- if(!await db.prepare('SELECT seq FROM stock WHERE owner=? AND seq=?').bind(owner,d.seq).first())return {error:'Entry not found.'};
+ const entry=await db.prepare('SELECT stamp FROM stock WHERE owner=? AND seq=?').bind(owner,d.seq).first();
+ if(!entry||other(entry,d))return {error:'Entry not found.'};
  const last=await db.prepare('SELECT id,copied FROM paper_status WHERE owner=? AND seq=? ORDER BY id DESC LIMIT 1').bind(owner,d.seq).first();
  if((last?.copied??0)===copied)return {saved:true,unchanged:true};
  try{
@@ -117,12 +121,13 @@ async function transaction(db,owner,d){
  const next=balance+delta;
  if(next<0||!Number.isSafeInteger(next))return bad('The resulting balance is negative or too large.');
  // A unique predecessor per stock card serializes simultaneous posts; a request token makes retries idempotent.
+ // The balance is left empty, which the table refuses, if the last entry was deleted after it was read above.
  try{
- const result=await db.prepare('INSERT INTO stock (owner,token,item,name,strength,form,unit,kind,quantity,delta,balance,prior,reversed,batch,expiry,ref,note,actor,stamp) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(owner,d.token,item,t.name,t.strength,t.form,t.unit,kind,quantity,delta,next,prior,reversed,t.batch,t.expiry,t.ref,t.note,'Pharmacist',new Date().toISOString()).run();
+ const result=await db.prepare('INSERT INTO stock (owner,token,item,name,strength,form,unit,kind,quantity,delta,balance,prior,reversed,batch,expiry,ref,note,actor,stamp) VALUES (?,?,?,?,?,?,?,?,?,?,(SELECT CASE WHEN COALESCE(MAX(seq),0)=? THEN ? END FROM stock WHERE owner=? AND item=?),?,?,?,?,?,?,?,?)').bind(owner,d.token,item,t.name,t.strength,t.form,t.unit,kind,quantity,delta,prior,next,owner,item,prior,reversed,t.batch,t.expiry,t.ref,t.note,'Pharmacist',new Date().toISOString()).run();
  return {seq:result.meta.last_row_id};
  }catch(err){
   const replayed=await replay();if(replayed)return retry(replayed);
-  if(/unique/i.test(String(err)))return bad('This card changed. Refresh the ledger before posting.');
+  if(/unique|not null/i.test(String(err?.message||err)))return bad('This card changed. Refresh the ledger before posting.');
   throw err;
  }
 }
@@ -133,8 +138,9 @@ async function transaction(db,owner,d){
 // Refused when a later entry needs the deleted stock. dry:true only reports what would happen.
 async function remove(db,owner,d){
  if(!Number.isSafeInteger(d.seq)||d.seq<=0||!Number.isSafeInteger(d.last))return {error:'Choose an entry.'};
- const target=await db.prepare('SELECT item FROM stock WHERE owner=? AND seq=?').bind(owner,d.seq).first();
+ const target=await db.prepare('SELECT item,stamp FROM stock WHERE owner=? AND seq=?').bind(owner,d.seq).first();
  if(!target)return {removed:[],balance:null,changed:[]}; // Already gone, for example when a request is repeated.
+ if(other(target,d))return {error:'This card changed. Refresh and check again.'};
  const rows=(await db.prepare('SELECT seq,kind,quantity,delta,balance,prior,reversed,batch,ref FROM stock WHERE owner=? AND item=? ORDER BY seq').bind(owner,target.item).all()).results;
  if(rows.at(-1).seq!==d.last)return {error:'This card changed. Refresh and check again.'};
  const removed=rows.filter(r=>d.card===true||r.seq===d.seq||r.reversed===d.seq).map(r=>r.seq);

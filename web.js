@@ -10,6 +10,16 @@ const HabbaWeb=(()=>{
   // The ledger is opened first, so the tables exist.
   async function connection(){const {status}=await StockStore.list();if(status!==200)throw Error('list');return device.retrieveConnection()}
 
+  // A browser can lose or damage the whole file. Remember that there were entries, so an empty ledger is never shown as if nothing happened.
+  const damaged=e=>/malformed|not a database|corrupt/i.test(String(e?.message||e));
+  const {post,erase}=StockStore;
+  StockStore.post=async b=>{const r=await post(b);if(r.status===200&&r.data?.seq&&b.kind!=='checkSave'){put('had',1);put('lost',null)}return r};
+  StockStore.erase=async()=>{
+    let r;try{r=await erase()}catch(e){if(!damaged(e))throw e;await replace(async()=>{});r={status:200,data:{erased:true}}}
+    for(const k of ['had','lost','backup','later'])put(k,null);return r;
+  };
+  const replace=work=>device.rebuild(async()=>{StockStore.useDevice(device);await work(await connection())}).finally(()=>StockStore.useDevice(device));
+
   // Offline: every file is kept on the phone. A new version waits, and takes over when Habba is opened.
   async function offline(fresh){
     if(!('serviceWorker' in navigator))return;
@@ -24,6 +34,13 @@ const HabbaWeb=(()=>{
   }
 
   // A file leaves through the phone's share screen. A computer, or a browser without one, downloads it.
+  // Date and time on this phone: two backups on one day never ask to replace each other.
+  const stampName=s=>{const d=new Date(s);return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,16).replace('T','-').replace(':','')};
+  // Android Back closes an open menu first, as in the app, and does not leave the page.
+  if(system==='android'&&'CloseWatcher' in window)document.addEventListener('toggle',e=>{
+    const m=e.target;if(!m.matches?.('details.menu'))return;m.watcher?.destroy();m.watcher=null;
+    if(m.open){m.watcher=new CloseWatcher();m.watcher.onclose=()=>{m.watcher=null;m.open=false}}
+  },true);
   async function send(file){
     if(phone&&navigator.canShare?.({files:[file]})){
       try{await navigator.share({files:[file]});return true}
@@ -43,7 +60,7 @@ const HabbaWeb=(()=>{
     if(acts.length)bar.append($('div',{},...acts.map(([text,work],i)=>$('button',{type:'button',className:i?'textBtn':'primary',textContent:text,onclick:work}))));
     document.getElementById('notice').before(bar);
   }
-  const mark=d=>{const s=d.stock;return [s.at(-1)?.seq||0,s.length,d.paper_status.length,s.reduce((n,r)=>(n*31+r.balance+r.seq)%2147483647,7)].join('.')};
+  const mark=d=>{const s=d.stock;return [s.at(-1)?.seq||0,s.length,d.paper_status.length,s.reduce((n,r)=>(n*31+r.balance+r.seq)%2147483647,7),s.at(-1)?.stamp,...d.stock_limits.map(r=>[r.item.length,r.minimum,r.reorder])].join('.')};
   // Making the file can take a moment, and a phone opens its share screen only right after a tap:
   // the file is made first, then the button shares it.
   async function backup(){
@@ -52,7 +69,7 @@ const HabbaWeb=(()=>{
     box.append(line,$('p',{textContent:T('The file holds all your entries. Keep it somewhere safe and outside this browser, such as Files, Drive or your email.')}),problem,$('div',{className:'editActions'},$('button',{type:'button',textContent:T('Cancel'),onclick:()=>box.close()}),go));
     box.showModal();box.querySelector('h2').focus({preventScroll:true});
     try{
-      const d=await HabbaBackup.make(await connection()),file=new File([JSON.stringify(d)],'habba-backup-'+d.made.slice(0,10)+'.json',{type:'application/json'});
+      const d=await HabbaBackup.make(await connection()),file=new File([JSON.stringify(d)],'habba-backup-'+stampName(d.made)+'.json',{type:'application/json'});
       line.textContent=T('Cards: {a}. Entries: {b}.',{a:String(new Set(d.stock.map(r=>r.item)).size),b:String(d.stock.length)});
       go.disabled=!d.stock.length;
       go.onclick=async()=>{go.disabled=true;problem.textContent='';try{if(await send(file)){put('backup',{at:Date.now(),mark:mark(d)});box.close();say(T('Backup made. Check that you can find the file.'))}}catch{problem.textContent=T('Could not save the backup. Try again.')}go.disabled=false};
@@ -67,14 +84,16 @@ const HabbaWeb=(()=>{
       box.showModal();box.querySelector('h2').focus({preventScroll:true});
       try{
         if(file.size>5e7)throw Error('This file is not a complete Habba backup. Nothing was changed.');
-        const checked=HabbaBackup.check(await file.text()),conn=await connection(),now=(await conn.query('SELECT COUNT(*) AS n FROM stock',[])).values[0].n;
+        const checked=HabbaBackup.check(await file.text());
+        let conn=null,now=0;
+        try{conn=await connection();now=(await conn.query('SELECT COUNT(*) AS n FROM stock',[])).values[0].n}catch(e){if(!damaged(e))throw e;conn=null} // Unreadable: the backup takes its place.
         facts.append($('p',{textContent:T('Made on {d}.',{d:when(checked.made)})+' '+T('Cards: {a}. Entries: {b}.',{a:String(checked.cards),b:String(checked.entries)})}));
         if(now)facts.append($('p',{className:'webWarn',textContent:T('Entries here now: {n}. They are all replaced by the backup. Unfinished counts are deleted.',{n:String(now)})}));
         go.disabled=false;let busy=false;box.oncancel=e=>{if(busy)e.preventDefault()};
         go.onclick=async()=>{
           busy=true;for(const b of box.querySelectorAll('button'))b.disabled=true;
           try{
-            await HabbaBackup.restore(conn,checked);StockSession.wipe();
+            await (conn?HabbaBackup.restore(conn,checked):replace(c=>HabbaBackup.restore(c,checked)));StockSession.wipe();put('had',checked.entries?1:null);put('lost',null);
             put('backup',{at:Date.now(),mark:mark(checked.data)});put('said',T('Backup restored.')+' '+T('Cards: {a}. Entries: {b}.',{a:String(checked.cards),b:String(checked.entries)}));
             history.replaceState(null,'',location.pathname);location.reload();
           }catch{busy=false;for(const b of box.querySelectorAll('button'))b.disabled=false;problem.textContent=T('Could not restore. Nothing was changed.')}
@@ -89,13 +108,23 @@ const HabbaWeb=(()=>{
     box.onclose=()=>box.remove();document.body.append(box);return box;
   }
   // Only a copy outside the browser survives if the browser deletes its data, so ask now and then.
+  let looked=0;
   async function remind(){
-    const said=get('said');if(said){put('said',null);say(said);return}
+    looked=Date.now();
+    const said=get('said');put('said',null);
     try{
       const d=await HabbaBackup.make(await connection()),last=get('backup'),later=get('later')||0;
-      if(!d.stock.length||last?.mark===mark(d)||Date.now()<later||(last?Date.now()-last.at<7*day:d.stock.length<5))return;
+      if(said){say(said);return}
+      if(d.stock.length){put('had',1);put('lost',null)}
+      else if(device.missing&&get('had'))put('lost',1);
+      else if(!get('lost'))put('had',null);
+      if(get('lost')){say(T('Your earlier entries are no longer in this browser. If you have a backup file, restore it.'),{error:true,acts:[[T('Restore a backup'),restore],[T('Start again'),()=>{put('lost',null);put('had',null);bar?.remove()}]]});return}
+      if(!d.stock.length||last?.mark===mark(d)||later>Date.now()&&later<=Date.now()+3*day||(last?Math.abs(Date.now()-last.at)<7*day:d.stock.length<5))return;
       say(T('Your entries are only in this browser. Back them up.'),{acts:[[T('Back up'),()=>{bar?.remove();backup()}],[T('Later'),()=>{put('later',Date.now()+3*day);bar?.remove()}]]});
-    }catch{say(T('This browser does not allow Habba to save. Leave private browsing, or use another browser.'),{error:true})}
+    }catch(e){
+      if(damaged(e))say(T('Habba cannot read the entries in this browser. Restore a backup file to continue.'),{error:true,acts:[[T('Restore a backup'),restore]]});
+      else say(T('This browser does not allow Habba to save. Leave private browsing, or use another browser.'),{error:true});
+    }
   }
   // A browser on iPhone and its Home Screen copy keep separate entries, so say it before anyone moves.
   async function howto(){
@@ -116,6 +145,8 @@ const HabbaWeb=(()=>{
     menu();
     const drawn=new Promise(done=>document.addEventListener('DOMContentLoaded',done,{once:true}));
     offline(performance.now()<4000).then(()=>drawn).then(()=>StockSession.ready).catch(()=>{}).then(remind);
+    // The Home Screen copy can stay open for weeks.
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&looked&&Math.abs(Date.now()-looked)>day)remind()});
   }
   return {device,installed,phone,system,offline,get,put,connection};
 })();

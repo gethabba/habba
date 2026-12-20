@@ -200,6 +200,10 @@ const StockSession=(()=>{
   const device=typeof StockStore!=='undefined'?StockStore.drafts:null;
   let durable=!!device;
   const keep=(key,text)=>{if(device&&kept.includes(key))device.save(key,text).then(()=>{},()=>{durable=false})};
+  // Which unfinished work is this window's own. Another window's copy is not this window's to remove.
+  const idOf=text=>{try{const x=JSON.parse(text);return x?.draftId||x?.payload?.token}catch{}};
+  const mine=()=>{try{return JSON.parse(sessionStorage.getItem('personal-mine'))||[]}catch{return []}};
+  const claim=text=>{const id=idOf(text),list=mine();if(id&&!list.includes(id))sessionStorage.setItem('personal-mine',JSON.stringify([id,...list].slice(0,20)))};
   // Tab storage is current while the app runs. The device copy is used only when the
   // tab storage was lost (marker missing), and is otherwise brought up to date.
   const ready=device?(async()=>{
@@ -208,14 +212,14 @@ const StockSession=(()=>{
       for(const key of kept){
         const tab=sessionStorage.getItem('personal-'+key),copy=saved[key]??null;
         if(tab!==null){if(tab!==copy)keep(key,tab)}
-        else if(copy!==null){if(restore)sessionStorage.setItem('personal-'+key,copy);else keep(key,null)}
+        else if(copy!==null){if(restore){sessionStorage.setItem('personal-'+key,copy);claim(copy)}else if(!idOf(copy)||mine().includes(idOf(copy)))keep(key,null)}
       }
       sessionStorage.setItem('personal-device','1');
     }catch{durable=false}
   })():null;
   function read(key){try{return decode(sessionStorage.getItem('personal-'+key))}catch{return null}}
   let wiped=false;
-  function write(key,data){if(wiped)return false;try{const text=encode(data);sessionStorage.setItem('personal-'+key,text);keep(key,text);return true}catch{return false}}
+  function write(key,data){if(wiped)return false;try{const text=encode(data);sessionStorage.setItem('personal-'+key,text);claim(text);keep(key,text);return true}catch{return false}}
   function clear(...keys){try{for(const k of keys){sessionStorage.removeItem('personal-'+k);keep(k,null)}}catch{}}
   function reset(){clear('draft','review','tally')}
   // After everything was erased: forget unfinished work and remembered pack sizes, and write
@@ -988,7 +992,7 @@ if(typeof document!=='undefined') (()=>{
     setup=on;typing=null;draw();panel.scrollTop=0;
     el(on?'Back':'Product').focus({preventScroll:true});
   }
-  panel.addEventListener('cancel',e=>{if(e.target===panel&&setup){e.preventDefault();showSetup(false)}});
+  panel.addEventListener('cancel',e=>{if(e.target!==panel)return;if(el('More')?.open){e.preventDefault();el('More').open=false;return}if(setup){e.preventDefault();showSetup(false)}});
   function finishTyping(){
     typing=null;panel.classList.remove('scTyping');
   }
@@ -1075,9 +1079,9 @@ if(typeof document!=='undefined') (()=>{
       const sizes=single()?[]:[...new Set(sections.map(s=>Number(StockMath.calculate(kind,s.values).n.size)))];
       try{
         if(!storageOK||!S.write('tally',{draftId,baseline,started,needsCheck,sizes,requireForm:!!v&&!form,name,strength:medStrength.trim(),unit:kind,quantity:Number(latest),form,variant:v?.code||'',note:latestNote,lines:sections.map(x=>({note:describe(x),total:Number(totalFor(x))}))}))throw Error();
-        working=false;
+        working=false;panel.inert=true; // A tap while the next page opens would change the screen, not the review.
         location.assign('ledger.html?review=1')
-      }catch{working=true;el('Message').textContent=T('Enable session storage to transfer a count.')}
+      }catch{working=true;panel.inert=false;el('Message').textContent=T('Enable session storage to transfer a count.')}
     }
     if(b.id==='scReset'||b.dataset.again!==undefined){if(hasWork()&&!await ask(T('Clear all sections of this calculation? Logged stock will not change.'),T('Start over')))return;S.reset();initialize(medicine);draw('count');panel.scrollTop=0}
     if(b.id==='scExpand'){expanded=true;draw();panel.querySelector('#scExtras input').focus();return}
@@ -1116,7 +1120,7 @@ if(typeof document!=='undefined') (()=>{
     panel.showModal();if(edit)restore(saved);
   }
   window.editStockCalculation=()=>S.ready?S.ready.then(()=>open(null,true)):open(null,true);
-  panel.addEventListener('close',()=>{finishTyping();working=false});
+  panel.addEventListener('close',()=>{finishTyping();working=false;panel.inert=false});
   window.addEventListener('pageshow',e=>{
     if(e.persisted&&panel.open){
       if(gaps.open)gaps.close();
