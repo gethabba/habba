@@ -1,0 +1,55 @@
+/* First-time tutorial */
+#tour{height:var(--sheet);max-height:var(--sheet);width:100%;max-width:560px}
+#tour[open]{display:flex;flex-direction:column}
+.tourTop{display:flex;align-items:center;gap:8px;min-height:60px;padding:8px 20px;color:var(--text-2);font-variant-numeric:tabular-nums}
+.tourTop span{flex:1}
+.tourTop button{min-width:44px;padding:0 10px}
+.tourBar{height:4px;margin:0 20px;border-radius:4px;background:var(--surface);overflow:hidden;flex:none}
+.tourBar i{display:block;height:100%;background:var(--primary);transform-origin:left}
+[dir=rtl] .tourBar i{transform-origin:right}
+.tourBody{flex:1 0 auto;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:24px}
+.tourBody h2{font-size:1.6rem;line-height:1.2;outline:none}
+.tourBody p{font-size:1.08rem;color:var(--text-2);line-height:1.55}
+.tourBody p b,.guideBody li b{color:var(--text);font-weight:650}
+.tourArt{display:grid;gap:14px;justify-items:center;padding:28px 16px;margin-bottom:10px;border-radius:20px;background:var(--surface)}
+.tourArt small{display:block;color:var(--text-2);font-size:.86rem;line-height:1.3;font-weight:500}
+.tourActions{display:flex;gap:10px;padding:12px 20px max(16px,env(safe-area-inset-bottom));position:sticky;bottom:0;background:var(--page);border-top:1px solid var(--line)}
+.tourActions .primary{flex:1}.tourActions .outline{min-width:96px;min-height:50px}
+.artFlow{display:flex;gap:12px;justify-content:center;width:100%}
+.artFlow span{flex:0 1 96px;display:grid;justify-items:center;gap:8px;text-align:center;padding:16px 6px;border-radius:16px;background:var(--page);color:var(--primary)}
+.artFlow svg.i{width:34px;height:34px}
+.artSum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%}
+.artSum span{text-align:center;padding:12px 4px;border-radius:14px;background:var(--page)}
+.artSum b{display:block;font-size:1.7rem;font-variant-numeric:tabular-nums}
+.tourBody .artTotal{font-size:1.7rem;font-weight:700;color:var(--primary);line-height:1.2}
+.artMap{display:grid;grid-template-columns:repeat(5,44px);gap:6px}
+.artMap i{height:40px;border-radius:8px;background:var(--primary);display:grid;place-items:center;font-style:normal;font-weight:650}
+.artMap .gone{background:var(--missing);color:var(--missing-ink);border:1.5px dashed var(--missing-ink);font-size:1.4rem}
+.artMap .part{background:var(--open);color:var(--open-ink);border:1px solid var(--open-ink)}
+.artSave{display:grid;gap:10px;width:100%}
+.artSave div{display:flex;align-items:center;gap:12px;padding:12px;border-radius:14px;background:var(--page)}
+.artSave svg{color:var(--primary)}.artSave span{flex:1;min-width:0}
+.artSave em{font-style:normal;font-weight:650;white-space:nowrap;font-variant-numeric:tabular-nums}
+@media(max-height:640px){.tourTop{min-height:50px}.tourBody{gap:10px;padding:14px 20px}.tourArt{padding:14px 12px;margin-bottom:2px}.tourBody h2{font-size:1.35rem}.tourBody p{font-size:1rem}}
+/* User guide */
+#guide{height:var(--sheet);max-height:var(--sheet);width:100%;max-width:620px}
+#guideTitle{font-size:1.3rem;outline:none}
+.guideBody{padding:6px 20px max(24px,env(safe-area-inset-bottom))}
+.guideBody details{border-bottom:1px solid var(--line)}
+.guideBody summary{display:flex;align-items:center;gap:14px;min-height:58px;padding:8px 2px;font-weight:600;cursor:pointer;list-style:none}
+.guideBody summary::-webkit-details-marker{display:none}
+.guideBody summary span{flex:1}
+.guideBody summary svg:first-child{color:var(--primary)}
+.guideBody summary svg:last-child{width:18px;height:18px;color:var(--text-2)}
+.guideBody details[open] summary svg:last-child{transform:rotate(180deg)}
+.guideBody ul{margin:0;padding:0 2px 16px;padding-inline-start:38px;display:grid;gap:10px;list-style:none}
+.guideBody li{color:var(--text-2);line-height:1.55}
+#guideTour{width:100%;margin-top:20px;min-height:50px}
+
+/* Privacy policy */
+#policy{height:var(--sheet);max-height:var(--sheet);width:100%;max-width:620px}
+#policyTitle{font-size:1.3rem;outline:none}
+.policyBody{padding:16px 20px max(28px,env(safe-area-inset-bottom));display:grid;gap:10px;line-height:1.55;color:var(--text-2);overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
+.policyBody h3{margin:14px 0 0;font-size:1.05rem;color:var(--text)}
+.policyBody .policyLead{color:var(--text);font-size:1.1rem;font-weight:600}
+.policyBody .policyDate{margin-top:14px;font-size:.9rem}

@@ -1,0 +1,43 @@
+/* Habba opening animation, from brand/splash. Timings and geometry: brand/splash/splash-timeline.json.
+   The first frame is the phone's own launch screen. Only transform and opacity move. */
+#splash{display:none}
+html.splash #splash{display:block;position:fixed;inset:0;z-index:9999;width:auto;height:auto;max-width:none;max-height:none;margin:0;padding:0;border:0;overflow:hidden;direction:ltr;background:var(--habba-splash-background)}
+#splash::backdrop{display:none}
+.hStage{position:absolute;left:50%;top:calc(50% + var(--splash-shift,0px));width:0;height:0}
+.hCap,.hWords{position:absolute}
+.hCap{left:-118px;top:-48.775px;width:236px;height:97.55px;transform:translateY(0) rotate(-45deg) scale(.7615)}
+.hWords{left:-101.5px;top:22.77px;width:203px;height:57px}
+:is(.hCap,.hWords) svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.hWord,.hWords svg{opacity:0}
+.hDot{position:absolute;width:20.6px;height:20.6px;margin:-10.3px 0 0 -10.3px;border-radius:50%;background:var(--habba-splash-tablet-a)}
+.hDot:nth-of-type(1){left:-54.3px;top:-52.4px}.hDot:nth-of-type(2){left:-26.2px;top:-71.1px}.hDot:nth-of-type(3){left:61.8px;top:58px;background:var(--habba-splash-tablet-b)}
+/* Entrance */
+.splashPlay .hCap{transform:translateY(-56px) rotate(0deg) scale(1);animation:hCap 600ms cubic-bezier(.2,.8,.2,1) 120ms both}
+.splashPlay .hDot{animation:hDots 220ms cubic-bezier(.4,0,1,1) both}
+.splashPlay .hWord{opacity:1;animation:hWord 300ms cubic-bezier(.2,.8,.2,1) 560ms both}
+.splashPlay .hName{opacity:1;animation:hRise 400ms cubic-bezier(.2,.8,.2,1) 760ms both}
+.splashPlay .hTag{opacity:1;animation:hRise 400ms cubic-bezier(.2,.8,.2,1) 860ms both}
+@keyframes hCap{from{transform:translateY(0) rotate(-45deg) scale(.7615)}}
+@keyframes hDots{from{opacity:1;transform:scale(1)}to{opacity:0;transform:scale(.6)}}
+@keyframes hWord{from{opacity:0;transform:scale(.9)}}
+@keyframes hRise{from{opacity:0;transform:translateY(12px)}}
+@keyframes hPulse{from{opacity:.3;transform:scale(.8)}}
+@keyframes hFade{to{opacity:0}}
+@keyframes hShow{from{opacity:0}}
+/* The finished logo: shown at once with Reduce Motion, and held while leaving */
+.splashStill .hCap{transform:translateY(-56px);animation:none}
+.splashStill .hDot{opacity:0;animation:none}
+.splashStill :is(.hWord,.hName,.hTag){opacity:1!important;animation:none}
+/* Only when the app is slow to start */
+.hLoad{display:none;position:absolute;left:0;right:0;bottom:calc(92px + env(safe-area-inset-bottom,0px));justify-content:center;gap:10px}
+.splashSlow .hLoad{display:flex;animation:hShow .2s}
+.hLoad i{width:9px;height:9px;border-radius:50%;background:var(--habba-splash-tablet-a);animation:hPulse .7s ease-in-out infinite alternate}
+.hLoad i:nth-child(1){background:var(--habba-splash-wordmark)}.hLoad i:nth-child(2){animation-delay:.23s}.hLoad i:nth-child(3){animation-delay:.46s}
+/* Sheets are modal and would sit above the animation, so they wait unseen. To leave, the
+   splash is lifted above them and fades out. Older phones cannot lift it: the sheet fades in. */
+html.splash dialog,html.splash dialog::backdrop{opacity:0;pointer-events:none}
+html.splashLifted dialog,html.splashLifted dialog::backdrop{opacity:1}
+html.splashExit #splash{animation:hFade 240ms cubic-bezier(.4,0,1,1) forwards}
+html.splashExit:not(.splashLifted) dialog,html.splashExit:not(.splashLifted) dialog::backdrop{opacity:1;animation:hShow 240ms}
+@media (prefers-reduced-motion:reduce){.hLoad i{animation:none}html.splashExit #splash{animation-duration:200ms}}
+@media print{#splash{display:none!important}}

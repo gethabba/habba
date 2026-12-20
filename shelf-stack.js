@@ -1,0 +1,204 @@
+// Read-only orthographic view. No reference to the editor's positions, history or ledger.
+(() => {
+  'use strict';
+  const L=typeof PharmacyLang==='undefined'?null:PharmacyLang,T=L?.T;
+  function snapshot(rows, cols, layers, positions, opened=new Map()) {
+    const area=rows*cols, empty=new Uint8Array(area*layers), left=Array(layers).fill(area);
+    for(const id of positions){
+      if(!Number.isInteger(id)||id<0||id>=empty.length||empty[id])continue;
+      empty[id]=1;
+      left[Math.floor(id/area)]--;
+    }
+    const open=new Map();
+    for(const [id,n] of opened)if(id>=0&&id<empty.length&&!empty[id])open.set(id,n);
+    return {rows,cols,layers,area,empty,left,open};
+  }
+  // Layer controls start at 1 (bottom); the position buffer and its totals start at 0.
+  function layerCount(model,z){
+    return model.left[z-1]+'/'+model.area;
+  }
+  function camera(model,state,width,height){
+    const {rows,cols,layers}=model;
+    const angle=state.angle*Math.PI/180, tilt=state.tilt*Math.PI/180;
+    const cs=Math.cos(angle),sn=Math.sin(angle),st=Math.sin(tilt),ct=Math.cos(tilt);
+    const w=cols*1.2, d=rows, n=state.isolate?1:layers;
+    const span=Math.abs(w*cs)+Math.abs(d*sn),depth=Math.abs(w*sn)+Math.abs(d*cs);
+    // Separate far enough to reveal the entire footprint on each layer.
+    const step=.68+(state.separate&&n>1?depth*st/ct+.3:0), h=.68+step*(n-1);
+    const scale=Math.min((width-22)/(span+.3),(height-22)/(depth*st+h*ct+.32));
+    function point(x,y,z){
+      return [width/2+scale*((x-w/2)*cs-(y-d/2)*sn),
+              height/2+scale*(((x-w/2)*sn+(y-d/2)*cs)*st-(z-h/2)*ct)];
+    }
+    return {point,step,scale,w,d,cs,sn};
+  }
+  // Colours come from the page's design tokens, so light and dark both work.
+  const hex=v=>{v=v.trim().replace('#','');if(v.length===3)v=[...v].map(c=>c+c).join('');const n=parseInt(v.slice(0,6),16);return [n>>16&255,n>>8&255,n&255]};
+  const mix=(a,b,t,alpha=1)=>{const x=hex(a),y=hex(b),m=x.map((c,i)=>Math.round(c+(y[i]-c)*t));return alpha===1?'#'+m.map(c=>c.toString(16).padStart(2,'0')).join(''):'rgba('+m.join(',')+','+alpha+')'};
+  function palette(el){
+    const css=typeof getComputedStyle==='function'?getComputedStyle(el):null;
+    const v=(name,fallback)=>(css&&css.getPropertyValue(name).trim())||fallback;
+    return {full:v('--full','#AAF0CC'),fullInk:v('--full-ink','#103A30'),missing:v('--missing','#FFC1B8'),missingInk:v('--missing-ink','#632519'),
+      open:v('--open','#FFDD91'),openInk:v('--open-ink','#4A3100'),surface:v('--surface','#F5F8FA'),line:v('--line','#DCE5E9'),page:v('--page','#FFFFFF')};
+  }
+  // Light falls from above: the top face is the lightest, side faces are shaded toward black.
+  const isDark=p=>hex(p.page).reduce((a,b)=>a+b,0)<384;
+  function faces(fill,ink,p){
+    const top=isDark(p)?mix(fill,ink,.22):fill;
+    return [top,mix(isDark(p)?top:fill,'#000',.12),mix(isDark(p)?top:fill,'#000',.26),mix(fill,ink,.5)];
+  }
+  // Paint reusable sprites per frame, not a DOM tree or a path for every package.
+  function stamp(cam,mode,dpr,canvas,p){
+    const {point,cs,sn,scale}=cam;
+    const side=sn>=0?1:0,face=cs>=0?1:0;
+    const [ox,oy]=point(0,0,0),pad=Math.ceil(scale*1.65+3);
+    const size=Math.ceil(pad*2*dpr);
+    if(canvas.width!==size||canvas.height!==size)canvas.width=canvas.height=size;
+    const ctx=canvas.getContext('2d');
+    ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,size,size);
+    ctx.scale(dpr,dpr);ctx.translate(pad,pad);
+    ctx.lineCap=ctx.lineJoin='round';
+    const q=(u,v,k)=>{
+      const [x,y]=point(.026+1.148*u,.026+.948*v,k*.654);
+      return [x-ox,y-oy];
+    };
+    function path(points,fill,stroke,weight){
+      ctx.beginPath();
+      for(const [x,y] of points)ctx.lineTo(x,y);
+      if(fill){ctx.closePath();ctx.fillStyle=fill;ctx.fill()}
+      if(stroke){ctx.lineWidth=weight;ctx.strokeStyle=stroke;ctx.stroke()}
+    }
+    const corners=z=>[q(0,0,z),q(1,0,z),q(1,1,z),q(0,1,z)];
+    const top=corners(1),bottom=corners(0),edge=Math.min(.85,scale*.045);
+    if(mode===2){
+      const [t,f,sd,edgeInk]=faces(p.open,p.openInk,p);
+      path([q(side,0,0),q(side,1,0),q(side,1,1),q(side,0,1)],sd,edgeInk,edge);
+      path([q(0,face,0),q(1,face,0),q(1,face,1),q(0,face,1)],f,edgeInk,edge);
+      path(top,t,p.openInk,edge*1.4);
+      path([q(.15,.5,1),q(.85,.5,1)],null,p.openInk,Math.max(1,scale*.07));
+    }else if(mode===1){
+      // A missing pack keeps its full outline, so the gap reads at any angle.
+      if(scale>14)ctx.setLineDash([scale*.063,scale*.065]);
+      path(bottom,mix(p.missing,p.missing,0,.55),p.missingInk,edge);
+      for(let i=0;i<4;i++)path([bottom[i],top[i]],null,p.missingInk,edge);
+      path(top,mix(p.missing,p.missing,0,.85),p.missingInk,edge*1.6);
+      ctx.setLineDash([]);
+      const [x,y]=q(.5,.5,1),l=scale*.095;
+      for(let i of [1,-1])path([[x-l,y-l*i],[x+l,y+l*i]],null,p.missingInk,Math.min(4,scale*.058));
+    }else{
+      const [t,f,sd,outline]=faces(p.full,p.fullInk,p);
+      path([q(side,0,0),q(side,1,0),q(side,1,1),q(side,0,1)],sd,outline,edge);
+      path([q(0,face,0),q(1,face,0),q(1,face,1),q(0,face,1)],f,outline,edge);
+      path(top,t,outline,edge);
+    }
+    return {canvas,pad};
+  }
+  function render(canvas,model,state,buffers){
+    const {rows,cols,layers,area,empty}=model;
+    const width=canvas.clientWidth,height=canvas.clientHeight;
+    if(width<30||height<30)return;
+    const dpr=Math.min(2,window.devicePixelRatio||1);
+    const px=Math.round(width*dpr),py=Math.round(height*dpr);
+    if(canvas.width!==px||canvas.height!==py){canvas.width=px;canvas.height=py}
+    const ctx=canvas.getContext('2d');
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.clearRect(0,0,width,height);
+    const cam=camera(model,state,width,height), {point,cs,sn,w,d,step}=cam;
+    ctx.beginPath();
+    for(const [x,y] of [[-.1,-.1],[w+.1,-.1],[w+.1,d+.1],[-.1,d+.1]])ctx.lineTo(...point(x,y,-.035));
+    const p=palette(canvas);
+    ctx.closePath();ctx.fillStyle=p.surface;ctx.fill();ctx.lineWidth=1;ctx.strokeStyle=p.line;ctx.stroke();
+    const tiles=buffers.map((buffer,index)=>stamp(cam,index,dpr,buffer,p));
+    const start=state.isolate?state.isolate-1:0,end=state.isolate||layers;
+    // Back to front in each axis. On very large solid stacks skip fully occluded boxes.
+    for(let z=start;z<end;z++)for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+      const r=cs>=0?j:rows-1-j,c=sn>=0?i:cols-1-i;
+      const id=z*area+r*cols+c;
+      if(empty.length>6000&&!state.separate&&z+1<end&&j+1<rows&&i+1<cols&&
+         !empty[id]&&!empty[id+area]&&!empty[id+(cs>=0?cols:-cols)]&&!empty[id+(sn>=0?1:-1)])continue;
+      const [x,y]=point(c*1.2,r,(z-start)*step),tile=tiles[model.open.has(id)?2:empty[id]];
+      ctx.drawImage(tile.canvas,x-tile.pad,y-tile.pad,tile.canvas.width/dpr,tile.canvas.height/dpr);
+    }
+  }
+  function mount(root,rows,cols,layers,positions,opened) {
+    const model=snapshot(rows,cols,layers,positions,opened);
+    const state={isolate:0,separate:false,angle:32,tilt:32};
+    const icon=(flip=false)=>'<svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path '+(flip?'transform="translate(24 0) scale(-1 1)"':'')+' d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/></svg>';
+    root.innerHTML='<div class="stackLayers" role="group" aria-label="'+T('Layers shown')+'"></div>'+
+      '<p><span class="viewOnly">'+T('View only')+'</span> '+T('Drag to turn the shelf. To change packs, use the 2D grid.')+'</p>'+
+      '<div class="stackFrame"><canvas tabindex="0" role="img"></canvas></div>'+
+      '<div class="gapKey"><span>'+T('Full')+'</span><span>'+T('Missing')+'</span><span class="stackOpen"></span></div>'+
+      '<div class="stackActions" dir="ltr"><button aria-label="'+T('Rotate left')+'">'+icon()+'</button><button></button><button aria-label="'+T('Rotate right')+'">'+icon(true)+'</button></div>';
+    const canvas=root.querySelector('canvas'),picker=root.querySelector('.stackLayers');
+    const openKey=root.querySelector('.stackOpen');
+    const [back,split,next]=root.querySelectorAll('.stackActions button');
+    // Reuse the same buffers while dragging on memory-constrained phones.
+    const buffers=Array.from({length:model.open.size?3:2},()=>document.createElement('canvas'));
+    let frame=0,closed=false,drag=null;
+    const paint=()=>{frame=0;if(!closed)render(canvas,model,state,buffers)};
+    const schedule=()=>{if(!frame&&!closed)frame=requestAnimationFrame(paint)};
+    document.addEventListener('themechange',schedule);
+    const scheme=typeof matchMedia==='function'?matchMedia('(prefers-color-scheme: dark)'):null;scheme?.addEventListener?.('change',schedule);
+    const name=z=>z===layers?T('Top'):z===1?T('Bottom'):T('Layer {z}',{z});
+    const left=z=>({a:model.left[z-1],b:model.area});
+    const label=z=>z?T('{x}, {a} of {b}',{x:name(z),...left(z)}):T('All layers');
+    function sync(){
+      for(const b of picker.querySelectorAll('button'))b.setAttribute('aria-pressed',String(+b.value===state.isolate));
+      const select=picker.querySelector('select');if(select)select.value=String(state.isolate);
+      const z=state.isolate;
+      const shown=[...model.open].filter(([id])=>!z||Math.floor(id/model.area)===z-1);
+      openKey.hidden=!shown.length;
+      openKey.textContent=T('{n} open, {m} left',{n:shown.length,m:shown.reduce((sum,[,n])=>sum+n,0)});
+      split.textContent=T(layers===1?'Reset view':z?'Show all layers':state.separate?'Stack layers':'Separate layers');
+      canvas.setAttribute('aria-label',(z?T('{x} in stock',{x:label(z)}):T(layers===1?'{r} rows, {c} columns, {l} layer. {m} missing.':'{r} rows, {c} columns, {l} layers. {m} missing.',{r:rows,c:cols,l:layers,m:model.empty.length-model.left.reduce((a,b)=>a+b,0)}))+(shown.length?' '+openKey.textContent+'.':'')+' '+T('Use arrow keys to rotate.'));
+      schedule();
+    }
+    if(layers===1)picker.hidden=true;
+    else if(layers===2){
+      for(const z of [2,1,0]){
+        const button=document.createElement('button');button.value=z;button.textContent=label(z);
+        button.onclick=()=>{state.isolate=z;sync()};picker.append(button);
+      }
+    }else{
+      const select=document.createElement('select');select.setAttribute('aria-label',T('Layer to inspect'));
+      select.add(new Option(T('All {n} layers',{n:layers}),'0'));
+      for(let z=layers;z>0;z--)select.add(new Option(T('{x} in stock',{x:T('{x}, {a} of {b}',{x:T(z===layers?'Layer {z} (top)':z===1?'Layer {z} (bottom)':'Layer {z}',{z}),...left(z)})}),String(z)));
+      select.onchange=()=>{state.isolate=+select.value;sync()};picker.append(select);
+    }
+    split.onclick=()=>{
+      if(layers===1){state.angle=32;state.tilt=32}
+      else if(state.isolate)state.isolate=0;
+      else state.separate=!state.separate;
+      sync();
+    };
+    const rotate=(x,y=0)=>{
+      state.angle=(state.angle+x)%360;
+      state.tilt=Math.max(14,Math.min(74,state.tilt+y));schedule();
+    };
+    back.onclick=()=>rotate(-45);next.onclick=()=>rotate(45);
+    canvas.onkeydown=e=>{
+      const change={ArrowLeft:[-15],ArrowRight:[15],ArrowUp:[0,6],ArrowDown:[0,-6]}[e.key];
+      if(change){e.preventDefault();rotate(...change)}
+    };
+    canvas.onpointerdown=e=>{
+      if(!e.isPrimary||e.button!==0)return;
+      drag={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);
+    };
+    canvas.onpointermove=e=>{
+      if(!drag||drag.id!==e.pointerId)return;
+      rotate((drag.x-e.clientX)*.6,(e.clientY-drag.y)*.32);
+      drag.x=e.clientX;drag.y=e.clientY;
+    };
+    canvas.onpointercancel=canvas.onpointerup=canvas.onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null};
+    const observer=typeof ResizeObserver==='function'?new ResizeObserver(schedule):null;
+    observer?.observe(canvas);window.addEventListener('resize',schedule);
+    sync();
+    return ()=>{
+      closed=true;cancelAnimationFrame(frame);observer?.disconnect();window.removeEventListener('resize',schedule);document.removeEventListener('themechange',schedule);scheme?.removeEventListener?.('change',schedule);
+      for(const buffer of [...buffers,canvas])buffer.width=buffer.height=1;
+      root.replaceChildren();
+    };
+  }
+  if(typeof module!=='undefined'&&module.exports)module.exports={snapshot,layerCount,camera,render};
+  else window.PharmacyStack={mount};
+})();

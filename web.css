@@ -1,0 +1,23 @@
+/* Website version only */
+#webBar{background:var(--selected);color:var(--text);padding:12px 14px;border-radius:12px;margin-bottom:14px;line-height:1.45}#webBar p{margin:0}
+#webBar div{display:flex;gap:10px;margin-top:10px}#webBar button{min-height:46px;padding-inline:18px}
+#webBar.error,#webBackup [role=alert]:not(:empty),#webRestore [role=alert]:not(:empty){background:var(--danger-bg);color:var(--danger-ink);border-radius:12px;padding:12px 14px}
+.webWarn{background:var(--warn-bg);color:var(--warn-ink);border-radius:12px;padding:12px 14px}
+@media print{#webBar{display:none!important}}
+/* Safari prints upright whatever the page asks for: fixed widths keep all seven columns readable. */
+@media print{.printOnly{table-layout:fixed;font-size:8.5pt}.printOnly small{font-size:7.5pt}.printOnly :is(th,td){padding:5px 4px;overflow-wrap:anywhere}
+.printOnly :is(th,td):first-child{width:22%;min-width:0}.printOnly :is(th,td):nth-child(2){width:17%}.printOnly :is(th,td):nth-child(3){width:13%}.printOnly :is(th,td):nth-child(4){width:11%}.printOnly :is(th,td):nth-child(5){width:10%}.printOnly :is(th,td):nth-child(6){width:10%}.printOnly :is(th,td):last-child{width:17%}}
+.front main{max-width:600px;margin:auto;padding:calc(24px + env(safe-area-inset-top)) 20px calc(40px + env(safe-area-inset-bottom));display:grid;gap:18px}
+.front header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.frontLogo img{display:block;width:190px;height:auto}.frontLogo .onDark{display:none}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .frontLogo .onLight{display:none}:root:not([data-theme=light]) .frontLogo .onDark{display:block}}
+:root[data-theme=dark] .frontLogo .onLight{display:none}:root[data-theme=dark] .frontLogo .onDark{display:block}
+.front .seg button{padding-inline:14px}
+.front h1{font-size:clamp(1.9rem,7vw,2.5rem);line-height:1.15;margin-top:12px}
+.front h2{font-size:1.2rem;margin:0}
+.front .lead{font-size:1.1rem;color:var(--text-2);line-height:1.55}
+.install{display:grid;gap:12px;padding:18px;border-radius:16px;background:var(--selected);line-height:1.5}.install[hidden]{display:none}
+.install ol{margin:0;padding-inline-start:24px;display:grid;gap:8px;font-weight:600}.install p{font-size:.94rem;color:var(--text-2)}
+.front p{margin:0}.frontActs{display:grid}.frontActs button{min-height:54px;font-size:1.05rem}
+#startStatus{color:var(--text-2)}#startStatus:empty{display:none}
+.front footer{display:grid;gap:8px;padding-top:18px;border-top:1px solid var(--line);color:var(--text-2);font-size:.92rem;line-height:1.5}

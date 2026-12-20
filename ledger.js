@@ -1,0 +1,695 @@
+(()=>{
+'use strict';
+const $=id=>document.getElementById(id),{forms,key}=PharmacyUnits,L=PharmacyLang,T=L.T;
+const each=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,T(v)]));
+const units=each(PharmacyUnits.units);
+const text=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=x=>x.toLocaleString('en-US');
+const clockOf=d=>d.toLocaleTimeString('en-GB',{timeZone:'Asia/Kuwait',hour:'2-digit',minute:'2-digit'});
+const time=s=>L.ar?L.date(kuwaitDay(new Date(s)))+L.sep+clockOf(new Date(s)):new Date(s).toLocaleString('en-GB',{timeZone:'Asia/Kuwait',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+const own=r=>PharmacyUnits.own(r.unit);
+// An own item has no dosage form: "Large, counted in boxes".
+const description=(r,words=units,form=L.form)=>own(r)?words===units?T('Counted in {unit}',{unit:L.ar?L.the(r.unit):units[r.unit].toLowerCase()}):'own item '+words[r.unit]:r.form.toLowerCase()+'s'===PharmacyUnits.units[r.unit].toLowerCase()?words[r.unit]:form(r.form)+' ('+words[r.unit].toLowerCase()+')';
+const lower=s=>s.charAt(0).toLowerCase()+s.slice(1);
+const subtitle=r=>[L.iso(r.strength),lower(description(r))].filter(Boolean).join(own(r)?L.sep:' ');
+const display=r=>L.product(r.name,r.strength)+(own(r)?L.sep:' ')+lower(description(r));
+// Found by the saved English words and by the words on screen, with either kind of digits.
+const searchText=r=>StockMath.digits([r.name,r.strength,lower(description(r,PharmacyUnits.units,f=>f))].join(' ')+(L.ar?' '+[r.name,r.strength,description(r)].join(' '):'')).toLowerCase();
+// "Today, 13:51", "Yesterday, 09:30", "19 Dec, 14:04", "19 Dec 2025, 14:04" (Kuwait time)
+const kuwaitDay=d=>new Date(d.getTime()+3*3600000).toISOString().slice(0,10);
+function when(s){
+ const d=new Date(s),now=new Date(),clock=clockOf(d);
+ const day=kuwaitDay(d);
+ if(day===kuwaitDay(now))return T('Today, {t}',{t:clock});
+ if(day===kuwaitDay(new Date(now.getTime()-86400000)))return T('Yesterday, {t}',{t:clock});
+ const sameYear=day.slice(0,4)===kuwaitDay(now).slice(0,4);
+ if(L.ar)return L.date(day,!sameYear)+L.sep+clock;
+ return d.toLocaleDateString('en-GB',{timeZone:'Asia/Kuwait',day:'numeric',month:'short',...(sameYear?{}:{year:'numeric'})})+', '+clock;
+}
+const icon=(n,label='')=>'<svg class="i"'+(label?' role="img" aria-label="'+label+'"':' aria-hidden="true"')+'><use href="#i-'+n+'"/></svg>';
+const kindIcon={receipt:'in',opening:'opening',count:'count',issue:'out',reversal:'reversal'};
+const unitIcon=r=>r.unit==='tablet'?(/caplet/i.test(r.form)?'caplet':'tablet'):({capsule:'capsule',pen:'pen',tube:'tube',drops:'drop',piece:'box',box:'box'}[r.unit]||'other');
+const plural=(n,one,many)=>num(n)+' '+(n===1?one:many);
+const movements=each({receipt:'Stock received',opening:'Opening balance',count:'Physical count',issue:'Stock issued',reversal:'Reversal'});
+const labels=each({receipt:'Record receipt',opening:'Set opening balance',count:'Record count',issue:'Record issue',reversal:'Confirm reversal'});
+// Long lists are drawn in parts. Export and print always have every line.
+const part=150;let shown=part,drawnDay='';
+const more=(total,n)=>total>n?'<button class="textBtn showMore" data-more="1">'+T('Show more ({n} left)',{n:num(total-n)})+'</button>':'';
+let rows=[],cards=new Map(),voids=new Map(),moved=new Set(),log=false,scope='',ready=false,loading=false,saving=false,draft=null,reverse=null,ticket='',version=0;
+const U=PharmacyUnits,S=StockSession;
+let coverage='',verifyKey='';
+// Paper transcription status: separate dated events, never a stock movement.
+let paperMode=false,paperDoneTab=false,paperAll=false,focusAt=0,paperBusy=false,lastPaper=null,paperState=new Map(),toastTimer=0;
+const paperTokens=new Map();
+const signed=n=>L.ltr(n>0?'+'+num(n):n<0?'−'+num(-n):'0');
+// Balance before the entry, also for counts that set the balance.
+const before=r=>r.balance-r.delta;
+const labelFor=name=>{const m=meds.filter(d=>d.title===name);return m.length===1?StockMath.itemName(m[0]):name};
+const pendingRows=()=>rows.filter(r=>!paperState.get(r.seq)?.copied);
+const catalogNames=new Map(meds.map(m=>[StockMath.itemName(m),m.title]));
+const reviewFields=['batch','expiry','ref','comment'];
+let rules=new Map(),stats=new Map(),watchMode='',selectedVariant='',ackKey='';
+const equivalents=d=>[...cards.values()].filter(c=>key(c)===key(d));
+// For the Count screen: own items already on a card, newest first.
+window.PharmacyOwnItems=()=>[...cards.values()].filter(own).sort((a,b)=>b.seq-a.seq);
+const resolveCard=d=>{const found=equivalents(d);return found.length===1?found[0]:null};
+function options(id,map){for(const [v,n] of Object.entries(map))$(id).add(new Option(n,v))}
+options('filter',movements);options('movement',movements);options('unit',units);
+$('drugOptions').replaceChildren(...[...new Set([...meds.map(d=>d.title),...catalogNames.keys(),...(meds.length?['Concor COR']:[])])].sort().map(s=>new Option(s,s)));
+$('formOptions').replaceChildren(...[...new Set([...Object.values(forms),'Ointment','Gel','Solution','Suspension','Patch','Spray','Eye ointment'])].map(s=>new Option(L.form(s),L.form(s))));
+function notice(message,error=false){$('notice').textContent=message;$('notice').className=error?'error':''}
+async function reload(message=''){
+ if(loading)return false;
+ const pass=++version;loading=true;ready=false;
+ $('receive').disabled=$('newEntry').disabled=$('refresh').disabled=true;
+ notice(T('Loading stock cards…'));
+ try{
+   let all=[],after=0,ruleList=[],paperList=[];
+   while(true){
+    const {status,data}=await StockStore.list(after);if(status!==200||!Array.isArray(data.rows))throw Error(data.error||'Unable to read stock cards.');
+    if(!after){ruleList=data.rules||[];paperList=data.paper||[]}all.push(...data.rows);if(data.rows.length<500)break;after=all.at(-1).seq;
+   }
+   if(pass!==version)return false;
+   rows=all;rules=new Map(ruleList.map(x=>[x.item,x]));
+   paperState=new Map();
+   for(const e of paperList){const st=paperState.get(e.seq)||{history:[]};st.copied=!!e.copied;st.stamp=e.stamp;st.lastId=e.id;st.history.push(e);paperState.set(e.seq,st)}cards.clear();voids=new Map(rows.filter(r=>r.reversed).map(r=>[r.reversed,r]));moved.clear();
+   for(const r of rows){
+     let prev=cards.get(r.item);
+     if(r.kind!=='reversal'&&!voids.has(r.seq)&&(r.kind!=='count'||r.delta))moved.add(r.item);
+     cards.set(r.item,{...r,latest:r.kind==='receipt'&&!voids.has(r.seq)?r.quantity:prev?.latest});
+   }
+   ready=true;notice(message);render();return true;
+ }catch(e){notice((message?message+' ':'')+T('Ledger not up to date.')+' '+(e.message.startsWith('Unexpected')?'':L.error(e.message))+' '+T('Select Refresh.'),true);return false}
+ finally{loading=false;$('refresh').disabled=false;$('receive').disabled=$('newEntry').disabled=!ready;}
+}
+const synonyms=new Map();
+for(const d of meds) synonyms.set(U.normText(d.title),[synonyms.get(U.normText(d.title))||'',d.generic].join(' ').toLowerCase());
+// Spaces do not matter: "10mg" finds "10 mg".
+const bare=s=>s.replace(/\s+/g,'');
+function matches(r){return (!scope||scope===r.item)&&bare(searchText(r)+' '+(synonyms.get(U.normText(r.name))||'')).includes(bare(StockMath.digits($('match').value).toLowerCase()))}
+const filtered=()=>rows.filter(r=>matches(r)&&(!log||!$('filter').value||r.kind===$('filter').value));
+const cardList=()=>[...cards.values()].sort((a,b)=>a.name.localeCompare(b.name)||a.strength.localeCompare(b.strength));
+function showWatch(){
+ $('watch').hidden=cards.size===0; if(!cards.size)return;
+ const today=new Date(Date.now()+3*3600000).toISOString().slice(0,10);
+ stats=stockWatch(rows,cards,voids,rules,Number($('expiryDays').value),today,key);
+ const sets=[['variance',T('Count differences')],['low',T('Low stock')],['dates',T('Batch expiry')],['duplicate',T('Similar cards')]];
+ const matchesRule=(s,id)=>id==='dates'?s.dates.length:!!s[id];
+ $('watchButtons').innerHTML=sets.map(([id,label])=>{
+   const count=Array.from(stats.values()).reduce((n,s)=>n+Number(matchesRule(s,id)),0);
+   if(!count&&id!=='dates'&&id!==watchMode)return '';
+   const words={variance:['{n} count difference to check','{n} count differences to check'],low:['{n} card low on stock','{n} cards low on stock'],dates:['{n} batch expiring','{n} batches expiring'],duplicate:['{n} similar card','{n} similar cards']}[id];
+   const say=count?T(words[count===1?0:1],{n:num(count)}):T('Expiry dates');
+   return '<button data-watch="'+id+'" aria-pressed="'+(id===watchMode)+'" class="'+(count?'flagged':'quiet')+'">'+(count?'<span class="dot" aria-hidden="true"></span>':icon('bell'))+'<span>'+say+'</span></button>';
+ }).join('');
+ $('watchReview').hidden=!watchMode;
+ if(!watchMode)return;
+ $('watchLabel').textContent=sets.find(([i])=>i===watchMode)[1];
+ $('expiryDays').hidden=watchMode!=='dates';
+ const found=cardList().filter(c=>matchesRule(stats.get(c.item),watchMode));
+ if(watchMode==='dates')found.sort((a,b)=>stats.get(a.item).dates[0].left-stats.get(b.item).dates[0].left);
+ const explanation={
+  dates:T('Expired and upcoming dates from recorded deliveries and opening balances. Check batches on the shelf. Undated stock is not included.'),
+  low:T('Only cards with stock alerts enabled are monitored. Set limits on a stock card.'),
+  variance:T('Earlier counts that differed and did not update the balance. Recount to bring the balance up to date.'),
+  duplicate:T('These separate cards have equivalent product details. Check both histories. No balances have been merged.')
+ };
+ $('watchList').innerHTML='<p>'+explanation[watchMode]+'</p>'+(found.map(c=>{
+   const s=stats.get(c.item),v=s.variance;
+   let detail='';
+   if(watchMode==='variance')detail=T('Counted {a}, expected {b}',{a:num(v.count),b:num(v.balance)})+'<br>'+T('Difference')+' <span class="'+(v.diff?'neg':'')+'">'+signed(v.diff)+'</span>'+L.sep+when(v.stamp);
+   if(watchMode==='low')detail=text(T(s.low))+'<br>'+T('Balance {a}, alert at {b}, reorder at {c}',{a:num(c.balance),b:num(s.rule.minimum),c:num(s.rule.reorder)});
+   if(watchMode==='duplicate')detail=L.ar?T('Last entry #{n}, balance {a}',{n:L.ref(c.seq),a:num(c.balance)}):T('Last entry #{n}, balance {a}',{n:c.seq,a:num(c.balance)});
+   if(watchMode==='dates')detail=s.dates.map(l=>text(T('{x}, expires {d} ({left})',{x:l.batch?T('Batch {x}',{x:L.iso(l.batch)}):T('No batch number'),d:L.ltr(l.expiry),left:l.left<0?T('expired'):l.left===0?T('today'):L.ar?num(l.left)+' '+L.noun('day',l.left):plural(l.left,'day','days')})+(s.uncertain?'. '+T('Check what is left on the shelf.'):L.sep+num(l.quantity)+' '+unitOf(c,l.quantity)))).join('<br>');
+   return '<div class="watchRow"><div><b>'+text(c.name)+'</b> <span class="muted">'+text(subtitle(c))+'</span><br>'+detail+'</div><div>'+(watchMode==='variance'?'<button class="outline" data-recount="'+c.seq+'">'+T('Recount')+'</button>':watchMode==='low'?'<button class="outline" data-add="'+c.seq+'">'+T('Receive')+'</button>':'')+'<button class="outline" data-card="'+c.seq+'">'+T('History')+'</button></div></div>';
+ }).join('')||'<p>'+T('No matching cards.')+'</p>');
+}
+$('watchButtons').onclick=e=>{const b=e.target.closest('[data-watch]');if(b){watchMode=watchMode===b.dataset.watch?'':b.dataset.watch;showWatch()}};
+$('dismissWatch').onclick=()=>{watchMode='';showWatch()};
+$('expiryDays').onchange=showWatch;
+let editingLimit=null,setting=false;
+function editLimit(c){
+ editingLimit=c;
+ const rule=rules.get(c.item);
+ $('minimum').value=rule?.minimum??'';$('reorder').value=rule?.reorder??'';
+ $('limitDrug').textContent=T('{card}. Balance {n}.',{card:display(c),n:num(c.balance)});
+ $('limitHelp').textContent=T('Enter {unit}, not cartons. Set the reorder level at or above the minimum.',{unit:L.ar?L.the(c.unit):units[c.unit].toLowerCase()});
+ $('limitError').textContent='';$('clearRule').hidden=!rule;$('limits').showModal();
+}
+async function saveRule(clear){
+ if(setting)return;
+ setting=true;$('limitForm').inert=true;
+ try{
+   const {status,data}=await StockStore.post({kind:'limits',seq:editingLimit.seq,minimum:Number(StockMath.digits($('minimum').value)),reorder:Number(StockMath.digits($('reorder').value)),clear});
+   if(status!==200||!data.saved)throw Error(data.error||'Could not save.');
+   $('limits').close();await reload(T(clear?'Stock limits turned off.':'Stock limits saved.'));
+ }catch(e){$('limitError').textContent=L.error(e.message)}
+ finally{setting=false;$('limitForm').inert=false}
+}
+$('limits').oncancel=e=>{if(setting)e.preventDefault()};
+$('limitForm').onsubmit=e=>{e.preventDefault();saveRule(false)};
+$('clearRule').onclick=()=>saveRule(true);
+$('cancelRule').onclick=()=>$('limits').close();
+function paperFlags(r){
+ const out=[],by=voids.get(r.seq);
+ if(r.reversed)out.push(paperState.get(r.reversed)?.copied?T('Entry {n} is already on paper. Write this correction on paper too.',{n:L.ref(r.reversed)}):T('Entry {n} is not on paper yet. Check both lines before copying.',{n:L.ref(r.reversed)}));
+ if(by)out.push(T(paperState.get(r.seq)?.copied?'Reversed by {n} after this line was copied. Copy the correction too.':'Reversed by {n}. Check both lines before copying.',{n:L.ref(by.seq)}));
+ return out;
+}
+const unitOf=(r,n)=>L.ar?L.noun(r.unit,n):n===1?units[r.unit].toLowerCase().replace(/(x)es$|s$/,'$1'):units[r.unit].toLowerCase();
+const detailsOf=r=>[r.batch?[T('Batch'),L.iso(r.batch)]:null,r.expiry?[T('Expires'),L.iso(r.expiry)]:null,r.ref?[T('Reference'),L.iso(r.ref)]:null,r.note?[T('Note'),L.note(r.note,r.unit),true]:null].filter(Boolean);
+// One line: "Batch 12. Expires 2027-01-31. 4 cartons of 6."
+const detailLine=r=>detailsOf(r).map(([k,v,note])=>note?v:k+' '+v).join('. ');
+// The next line to copy: everything needed to write it in the register.
+function paperCard(r){
+ const count=r.kind==='count',diff=r.quantity-before(r);
+ const facts=count?[[T('Expected'),num(before(r))],[T('Difference'),'<span class="'+(diff?'neg':'')+'">'+signed(diff)+'</span>'],[T('Balance'),r.delta?L.change(num(before(r)),num(r.balance)):T('{n}, unchanged',{n:num(r.balance)})]]:[[T('Balance'),L.change(num(before(r)),num(r.balance))]];
+ return '<article class="paperItem'+(count?' isCount':'')+'">'+
+  '<div class="pHead"><span class="pRef">'+L.ref(r.seq)+'</span><span class="pKind">'+movements[r.kind]+'</span><span class="pTime">'+when(r.stamp)+'</span></div>'+
+  '<p class="pMed">'+icon(unitIcon(r))+'<b>'+text(labelFor(r.name))+'</b><span>'+text(subtitle(r))+'</span></p>'+
+  '<p class="pBig num">'+(count?num(r.quantity):signed(r.delta))+'<small>'+text(count?T('{unit} counted',{unit:unitOf(r,r.quantity)}):unitOf(r,r.delta<0?-r.delta:r.delta))+'</small></p>'+
+  '<dl class="pFacts">'+facts.map(([k,v])=>'<div><dt>'+k+'</dt><dd class="num">'+v+'</dd></div>').join('')+detailsOf(r).map(([k,v])=>'<div><dt>'+k+'</dt><dd>'+text(v)+'</dd></div>').join('')+'</dl>'+
+  paperFlags(r).map(f=>'<p class="pFlag">'+text(f)+'</p>').join('')+
+  '<button class="primary pCopy" data-copy="'+r.seq+'" aria-label="'+T('Mark line {n} as copied to paper',{n:L.ref(r.seq)})+'">'+icon('check')+T('Copied to paper')+'</button></article>';
+}
+function paperRow(r,attrs,extra=''){
+ const count=r.kind==='count';
+ return '<'+(attrs?'button '+attrs:'div')+' class="pRow"><span class="eIco">'+icon(kindIcon[r.kind])+'</span><span class="grow"><b>'+L.ref(r.seq)+' '+movements[r.kind]+'</b><span>'+text(L.product(labelFor(r.name),r.strength))+'</span>'+extra+'</span><span class="eQty num">'+(count?num(r.quantity):signed(r.delta))+'</span>'+(attrs?icon('chev-d'):'')+'</'+(attrs?'button':'div')+'>';
+}
+function renderPaper(pending){
+ const done=rows.filter(r=>paperState.get(r.seq)?.copied);
+ $('paperTodo').textContent=T('To copy ({n})',{n:pending.length});$('paperCopied').textContent=T('Copied ({n})',{n:done.length});
+ $('paperTodo').setAttribute('aria-pressed',String(!paperDoneTab));$('paperCopied').setAttribute('aria-pressed',String(paperDoneTab));
+ $('paperItems').hidden=paperDoneTab;$('paperDoneList').hidden=!paperDoneTab;
+ if(!pending.length)$('paperItems').innerHTML='<div class="paperEmpty"><h3>'+T('Nothing to copy')+'</h3><p>'+T(rows.length?'Every saved entry is marked as copied to paper.':'Saved entries appear here until you mark them as copied to paper.')+'</p></div>';
+ else{
+  focusAt=Math.max(0,Math.min(focusAt,pending.length-1));
+  const upTo=Math.max(shown,focusAt+1);
+  $('paperItems').innerHTML=pending.slice(0,upTo).map((r,i)=>paperAll||i===focusAt?paperCard(r):paperRow(r,'data-focus="'+i+'" aria-label="'+text(T('Line {n}, {kind}, {item}, {qty}. Show in full',{n:L.ref(r.seq),kind:lower(movements[r.kind]),item:L.product(labelFor(r.name),r.strength),qty:r.kind==='count'?T('{n} counted',{n:num(r.quantity)}):signed(r.delta)}))+'"')).join('')+more(pending.length,upTo)+
+   (pending.length>1?'<button class="textBtn paperAll" data-all="1">'+T(paperAll?'Show one line at a time':'Show all lines in full')+'</button>':'');
+ }
+ const recent=done.sort((a,b)=>paperState.get(b.seq).lastId-paperState.get(a.seq).lastId).slice(0,30);
+ $('paperDoneList').innerHTML=recent.length?(done.length>30?'<p class="muted">'+T('Latest 30 lines.')+'</p>':'')+recent.map(r=>paperRow(r,'','<small>'+T('Copied {when}',{when:lower(when(paperState.get(r.seq).stamp))})+'</small>').replace('</div>','<button class="textBtn" data-uncopy="'+r.seq+'" aria-label="'+T('Move line {n} back to To copy',{n:L.ref(r.seq)})+'">'+T('Move back')+'</button></div>')).join(''):'<div class="paperEmpty"><h3>'+T('No copied lines yet')+'</h3><p>'+T('Lines you mark as copied appear here. You can move a line back if you marked it by mistake.')+'</p></div>';
+}
+function toast(message){
+ $('paperUndoText').textContent=message;$('paperUndo').hidden=false;
+ clearTimeout(toastTimer);toastTimer=setTimeout(()=>{$('paperUndo').hidden=true},10000);
+}
+async function setPaper(seq,copied){
+ if(paperBusy||!ready)return;
+ // One action ID per intended change, reused if the result was not confirmed.
+ const k=seq+':'+copied+':'+(paperState.get(seq)?.lastId||0);
+ const token=paperTokens.get(k)||crypto.randomUUID();paperTokens.set(k,token);
+ paperBusy=true;$('paperView').inert=true;
+ try{
+  const {status,data}=await StockStore.post({kind:'paper',seq,copied,token});
+  if(status!==200||!data.saved){const err=Error(data.error||'Status not confirmed.');err.definite=status===409||status===400;throw err}
+  paperTokens.delete(k);lastPaper={seq,copied};
+  await reload();
+  toast(T(copied?'{n} marked as copied. Balance unchanged.':'{n} moved back to To copy. Balance unchanged.',{n:L.ref(seq)}));
+  $('paperItems').querySelector('.pCopy')?.focus({preventScroll:true});
+ }catch(err){
+  if(err.definite)paperTokens.delete(k);
+  notice(err.definite?L.error(err.message):T(StockStore.mode==='device'?'The phone did not confirm it. Check that it has free space, then tap again.':'Connection interrupted. Status not confirmed. Tap again to retry the same action.'),true);
+ }finally{paperBusy=false;$('paperView').inert=false}
+}
+$('paperView').onclick=e=>{
+ const b=e.target.closest('button');if(!b||b.disabled)return;
+ if(b.id==='paperTodo'||b.id==='paperCopied'){paperDoneTab=b.id==='paperCopied';render();return}
+ if(b.dataset.more){shown+=part;render();return}
+ if(b.dataset.all){paperAll=!paperAll;render();return}
+ if(b.dataset.focus){focusAt=Number(b.dataset.focus);render();$('paperItems').querySelector('.paperItem')?.scrollIntoView({block:'nearest'});return}
+ if(b.id==='paperUndoBtn'&&lastPaper){$('paperUndo').hidden=true;setPaper(lastPaper.seq,!lastPaper.copied);return}
+ if(b.dataset.copy)setPaper(Number(b.dataset.copy),true);
+ if(b.dataset.uncopy)setPaper(Number(b.dataset.uncopy),false);
+};
+function go(paper){shown=part;paperMode=paper;if(paper)scope='';$('paperUndo').hidden=true;$('moreMenu').open=false;render();scrollTo(0,0)}
+$('paperTab').onclick=()=>go(true);
+$('ledgerNav').onclick=()=>go(false);
+const actorOf=r=>r.actor==='Pharmacist'?T('Pharmacist'):r.actor;
+// One ledger entry: icon, movement name, signed quantity on the right, then the facts.
+function entryRow(r,named){
+ const count=r.kind==='count',diff=r.quantity-before(r),st=paperState.get(r.seq),by=voids.get(r.seq);
+ const qty=count?num(r.quantity):signed(r.delta),tone=count?'':r.delta>0&&r.kind!=='reversal'?' plus':'';
+ const lines=[];
+ if(count)lines.push('<dl class="eFacts"><div><dt>'+T('Expected')+'</dt><dd class="num">'+num(before(r))+'</dd></div><div><dt>'+T('Difference')+'</dt><dd class="num'+(diff?' neg':'')+'">'+signed(diff)+'</dd></div></dl><p class="eNote num">'+(r.delta?T('Balance')+' '+L.change(num(before(r)),num(r.balance)):T('Balance unchanged.'))+'</p>');
+ else lines.push('<p class="eNote num">'+T('Balance')+' '+L.change(num(before(r)),num(r.balance))+'</p>');
+ if(r.reversed)lines.push('<p class="eNote">'+T('Reverses {n}',{n:L.ref(r.reversed)})+'</p>');
+ if(by)lines.push('<p class="eNote">'+T('Reversed by {n}',{n:L.ref(by.seq)})+'</p>');
+ const extra=text(detailLine(r));
+ if(extra)lines.push('<p class="eNote">'+extra+'</p>');
+ lines.push('<p class="ePaper">'+(st?.copied?icon('check')+T('Copied to paper, {when}',{when:lower(when(st.stamp))}):'<span class="dot" aria-hidden="true"></span>'+T('Waiting for paper'))+'</p>');
+ const action=!r.reversed&&!by?'<button class="textBtn eAct" data-reverse="'+r.seq+'" aria-label="'+T('Reverse entry {n}, {kind}',{n:L.ref(r.seq),kind:lower(movements[r.kind])})+'">'+T('Reverse')+'</button>':'';
+ const remove='<button class="textBtn eAct del" data-remove="'+r.seq+'" aria-label="'+T('Delete entry {n}, {kind}',{n:L.ref(r.seq),kind:lower(movements[r.kind])})+'">'+T('Delete')+'</button>';
+ return '<div class="swipe" data-line="'+r.seq+'"><article class="entry'+(by?' isVoid':'')+'"><span class="eIco">'+icon(kindIcon[r.kind])+'</span><div class="eMain">'+
+  '<p class="eTop"><b>'+movements[r.kind]+'</b><span class="eQty num'+tone+'">'+qty+'</span></p>'+
+  (named?'<p class="eName"><button class="openCard" data-card="'+r.seq+'">'+text(r.name)+'</button> '+text(subtitle(r))+'</p>':'')+
+  '<p class="eSub"><span>'+L.ref(r.seq)+'</span><span>'+when(r.stamp)+'</span><span>'+text(actorOf(r))+'</span></p>'+lines.join('')+'<div class="eActs">'+action+remove+'</div></div></article></div>';
+}
+function cardRow(c){
+ return '<div class="swipe" data-line="'+c.seq+'"><button class="cardRow" data-card="'+c.seq+'" aria-label="'+text(T('{card}. Balance {n} {unit}. Last entry {when}',{card:L.iso(c.name)+L.sep+subtitle(c),n:num(c.balance),unit:unitOf(c,c.balance),when:lower(when(c.stamp))}))+'"><span class="eIco">'+icon(unitIcon(c))+'</span><span class="cMain"><b>'+text(c.name)+'</b><span>'+text(subtitle(c))+'</span><small>'+T('Last entry {when}',{when:lower(when(c.stamp))})+'</small></span><span class="cBal num"><b>'+num(c.balance)+'</b><small>'+text(unitOf(c,c.balance))+'</small></span>'+icon('chev-r')+'</button></div>';
+}
+function scopeHead(c){
+ const rule=rules.get(c.item);
+ return '<div class="productHead"><span class="eIco">'+icon(unitIcon(c))+'</span><div><b>'+text(c.name)+'</b><span>'+text(subtitle(c))+'</span></div></div>'+
+  '<div class="balancePanel"><div><p>'+T('Balance')+'</p><p class="big num">'+num(c.balance)+'<small>'+text(unitOf(c,c.balance))+'</small></p><p class="limitLine">'+(rule?T('Alert at {a}, reorder at {b}',{a:num(rule.minimum),b:num(rule.reorder)}):T('No stock alerts set'))+'</p></div>'+
+  '<button class="textBtn" data-limit="'+c.seq+'">'+icon('bell')+T(rule?'Edit limits':'Set limits')+'</button></div><button class="textBtn del" data-drop="'+c.seq+'">'+T('Delete card')+'</button>';
+}
+// Printed logsheet: the full table, only on paper.
+function printTable(list){
+ const cols=['Medicine','Date','Entry','Received','Other change','Balance','Details'].map(c=>T(c));
+ return '<table class="printOnly"><thead><tr>'+cols.map(c=>'<th scope="col">'+c+'</th>').join('')+'</tr></thead><tbody>'+list.map(r=>{
+  const details=detailLine(r);
+  const reason=r.kind==='count'?T('Counted {a}, difference {b}',{a:num(r.quantity),b:signed(r.quantity-before(r))}):r.reversed?T('Reverses {n}',{n:L.ref(r.reversed)}):'';
+  return '<tr><td><b>'+text(r.name)+'</b><small>'+text(subtitle(r))+'</small></td><td>'+time(r.stamp)+'<small>'+text(actorOf(r))+L.sep+L.ref(r.seq)+'</small></td><td><b>'+movements[r.kind]+'</b><small>'+text(reason)+(voids.has(r.seq)?'. '+T('Reversed'):'')+'</small></td><td>'+(r.kind==='receipt'?signed(r.quantity):'')+'</td><td>'+(r.kind==='receipt'||r.kind==='count'&&!r.delta?'':signed(r.delta))+'</td><td><b>'+num(r.balance)+'</b></td><td>'+text(details)+'</td></tr>';
+ }).join('')+'</tbody></table>';
+}
+function render(){
+ const pending=pendingRows();
+ $('paperCount').hidden=!pending.length;$('paperCount').textContent=pending.length;
+ $('paperTab').setAttribute('aria-label',T(pending.length===1?'Paper, {n} line to copy':'Paper, {n} lines to copy',{n:num(pending.length)}));
+ $('paperTab').toggleAttribute('aria-current',paperMode);if(paperMode)$('paperTab').setAttribute('aria-current','page');
+ $('ledgerNav').toggleAttribute('aria-current',!paperMode);if(!paperMode)$('ledgerNav').setAttribute('aria-current','page');
+ $('pageTitle').textContent=T(paperMode?'Paper':'Ledger');
+ $('paperView').hidden=!paperMode;$('ledgerView').hidden=$('ledgerDock').hidden=paperMode;
+ drawnDay=kuwaitDay(new Date());
+ if(paperMode){$('paper').disabled=$('csv').disabled=!rows.length;renderPaper(pending);return}
+ showWatch();
+ $('cards').setAttribute('aria-pressed',String(!log));$('historyBtn').setAttribute('aria-pressed',String(log));$('filter').hidden=!log;
+ const card=scope&&cards.get(scope);
+ $('scope').hidden=!card;$('scopeName').textContent=card?display(card):'';
+ const list=log?filtered().reverse():cardList().filter(matches);
+ $('paper').disabled=$('csv').disabled=!list.length;
+ if(!list.length){
+  $('sheet').innerHTML=(card?scopeHead(card):'')+(rows.length?'<div id="empty"><h2>'+T('No matching entries')+'</h2><button class="outline" id="clearSearch">'+T('Clear search')+'</button></div>':'<div id="empty"><h2>'+T('No stock recorded yet')+'</h2><p>'+T('Start with stock you already have, or record your first delivery with Receive.')+'</p><button class="primary" id="openBalance">'+T('Set opening balance')+'</button></div>');return;
+ }
+ $('sheet').innerHTML=(card?scopeHead(card):'')+(log?'<div class="entries">'+list.slice(0,shown).map(r=>entryRow(r,!card)).join('')+'</div>'+more(list.length,shown):'<div class="cards">'+list.map(cardRow).join('')+'</div>')+'<p class="swipeHint">'+T(log?'Swipe an entry left to delete it.':'Swipe a card left to delete it.')+'</p>';
+}
+function switchTo(history,card=''){
+ shown=part;paperMode=false;log=history;scope=card;$('match').value='';$('filter').value='';render()
+}
+let backToCards=false;
+$('cards').onclick=()=>switchTo(false);$('historyBtn').onclick=()=>switchTo(true);$('all').onclick=()=>switchTo(!backToCards);
+$('match').oninput=$('filter').onchange=()=>{shown=part;render()};
+$('openPrivacy').onclick=()=>{$('moreMenu').open=false;PharmacyPrivacy.open()};
+$('openGuide').onclick=()=>{$('moreMenu').open=false;PharmacyGuide.open()};
+$('refresh').onclick=()=>{$('moreMenu').open=false;start()};
+function showTheme(){for(const b of document.querySelectorAll('[data-theme-choice]'))b.setAttribute('aria-pressed',String(b.dataset.themeChoice===PharmacyTheme.choice))}
+$('themeChoice').onclick=e=>{const b=e.target.closest('[data-theme-choice]');if(b){PharmacyTheme.set(b.dataset.themeChoice);showTheme()}};
+showTheme();document.addEventListener('themechange',showTheme);
+for(const b of document.querySelectorAll('[data-lang-choice]')){b.setAttribute('aria-pressed',String(b.dataset.langChoice===L.choice));b.onclick=()=>L.set(b.dataset.langChoice)}
+document.addEventListener('click',e=>{if($('moreMenu').open&&!e.target.closest('#moreMenu'))$('moreMenu').open=false});
+$('receive').onclick=()=>open('receipt',cards.get(scope));
+$('newEntry').onclick=()=>open('count',cards.get(scope));
+$('sheet').onclick=$('watchList').onclick=e=>{
+ const b=e.target.closest('button');if(!b||!ready)return;
+ if(b.dataset.more){shown+=part;render();return}
+ if(b.dataset.remove)return askRemove(Number(b.dataset.remove),false);
+ if(b.dataset.drop)return askRemove(Number(b.dataset.drop),true);
+ if(b.id==='openBalance')return open('opening');
+ if(b.id==='clearSearch')return switchTo(log);
+ const r=rows.find(x=>x.seq===Number(b.dataset.card||b.dataset.add||b.dataset.reverse||b.dataset.limit||b.dataset.recount));if(!r)return;
+ if(b.dataset.limit)return editLimit(cards.get(r.item));
+ if(b.dataset.recount)return open('count',cards.get(r.item));
+ if(b.dataset.card){backToCards=!log||!!b.closest('#watchList')&&!log;watchMode='';switchTo(true,r.item);scrollTo(0,0)}
+ if(b.dataset.add)open('receipt',cards.get(r.item));
+ if(b.dataset.reverse)open('reversal',cards.get(r.item),null,r);
+};
+// Delete one entry or a whole card. The rules are asked first what would change, so the
+// question shows the real result, and a refusal is explained before anything is touched.
+let removal=null,removing=false;
+async function askRemove(seq,card){
+ const r=rows.find(x=>x.seq===seq);if(!r||removing)return;
+ if(saving||S.read('pending'))return notice(T('First check the entry that is not confirmed yet.'),true);
+ removal={kind:'remove',seq,last:cards.get(r.item).seq,card};
+ const own=rows.filter(x=>x.item===r.item),now=cards.get(r.item).balance,facts=[],onPaper=x=>paperState.get(x.seq)?.copied;
+ let plan=null,problem='';
+ try{const {status,data}=await StockStore.post({...removal,dry:true});if(status===200&&data.removed)plan=data;else problem=data.error||'Could not delete.'}catch{problem='Could not delete.'}
+ const gone=own.filter(x=>plan?.removed.includes(x.seq));
+ if(plan){
+  if(plan.balance===null)facts.push(card?T('Entries on this card: {n}. All are deleted, with its stock alerts.',{n:num(own.length)}):T('This is all there is on the card, so the card goes too.'));
+  else{
+   for(const x of gone)if(x.seq!==seq)facts.push(T('Its reversal {n} is deleted too.',{n:L.ref(x.seq)}));
+   if(r.reversed)facts.push(T('Entry {n} counts again.',{n:L.ref(r.reversed)}));
+   facts.push(plan.balance===now?T('The balance stays {q}.',{q:amount(r,now)}):T('The balance changes from {a} to {q}.',{a:num(now),q:amount(r,plan.balance)}));
+  }
+  if(gone.some(onPaper))facts.push(T('Already marked as copied to paper. Correct the paper register too.'));
+  const later=own.filter(x=>plan.changed.includes(x.seq)&&onPaper(x));
+  if(later.length)facts.push(T('Later lines on paper change too: {x}. Correct them in the paper register.',{x:later.slice(0,6).map(x=>L.ref(x.seq)).join(L.sep)+(later.length>6?' +'+(later.length-6):'')}));
+  facts.push(T('Nothing can bring it back.')+(!card&&!r.reversed&&!voids.has(seq)?' '+T('Reverse cancels an entry but keeps a record.'):''));
+ }
+ $('removeTitle').textContent=T(card?'Delete this card?':'Delete this entry?');
+ $('removeWhat').textContent=card?display(r):L.ref(seq)+' '+movements[r.kind]+L.sep+display(r)+L.sep+(r.kind==='count'?amount(r,r.quantity):signed(r.delta)+' '+unitOf(r,Math.abs(r.delta)));
+ $('removeFacts').replaceChildren(...facts.map(f=>{const li=document.createElement('li');li.textContent=f;return li}));
+ $('removeError').textContent=problem?L.error(problem):'';$('removeIt').hidden=!plan;
+ $('removing').showModal();$('removeTitle').focus({preventScroll:true});
+}
+$('keepIt').onclick=()=>{if(!removing)$('removing').close()};
+$('removing').oncancel=e=>{if(removing)e.preventDefault()};
+$('removeIt').onclick=async()=>{
+ if(removing||!removal)return;
+ const r=rows.find(x=>x.seq===removal.seq),what=removal.card?display(r):L.ref(r.seq)+' '+movements[r.kind];
+ removing=true;$('removeIt').disabled=true;
+ try{
+  const {status,data}=await StockStore.post(removal);
+  if(status!==200||!data.removed)throw Error(data.error||'Could not delete.');
+  $('removing').close();
+  if(data.balance===null){S.forget(r);scope=''}
+  await reload(T('Deleted: {x}.',{x:what})+(data.balance===null?'':' '+T('Balance is now {q}.',{q:amount(r,data.balance)})));
+ }catch(err){$('removeError').textContent=L.error(err.message)}
+ finally{removing=false;$('removeIt').disabled=false}
+};
+PharmacySwipe($('sheet'),{label:T('Delete'),icon:icon('trash'),ask:el=>{if(ready)askRemove(Number(el.dataset.line),!log)}});
+// Erase the whole notebook on this device. The page then starts again from nothing.
+$('eraseAll').onclick=()=>{
+ $('moreMenu').open=false;$('eraseOk').checked=false;$('eraseIt').disabled=true;$('eraseError').textContent='';
+ $('eraseCount').textContent=T('Cards: {a}. Entries: {b}.',{a:num(cards.size),b:num(rows.length)});$('eraseExport').hidden=!rows.length;
+ $('erasing').showModal();$('eraseTitle').focus({preventScroll:true});
+};
+$('eraseOk').onchange=()=>{$('eraseIt').disabled=!$('eraseOk').checked};
+$('eraseExport').onclick=()=>exportRows(rows);
+$('keepAll').onclick=()=>{if(!removing)$('erasing').close()};
+$('erasing').oncancel=e=>{if(removing)e.preventDefault()};
+$('eraseIt').onclick=async()=>{
+ if(removing||saving||!$('eraseOk').checked)return;
+ removing=true;$('eraseIt').disabled=true;
+ try{
+  const {status,data}=await StockStore.erase();
+  if(status!==200||!data.erased)throw Error(data.error||'Could not erase.');
+  S.wipe();await window.PharmacyPhone?.clean().catch(()=>{});
+  try{sessionStorage.setItem('erased','1')}catch{}
+  history.replaceState(null,'',location.pathname);location.reload();
+ }catch(err){removing=false;$('eraseIt').disabled=false;$('eraseError').textContent=L.error(err.message)}
+};
+// An existing card keeps its saved wording; a typed or chosen form is saved in one language.
+const identity=()=>{
+ const c=$('known').value&&rows.find(r=>r.seq===Number($('known').value));
+ if(c)return {name:c.name,strength:c.strength,form:c.form,unit:c.unit};
+ if(U.own($('unit').value))return {name:$('drug').value.trim(),strength:$('strength').value.trim(),form:'Own item',unit:$('unit').value};
+ return {name:$('drug').value.trim(),strength:$('strength').value.trim(),form:L.formValue($('formName').value.trim()),unit:$('unit').value};
+};
+function setItem(r){
+ unitChoices(U.own(r?.unit),r?.unit||'tablet');
+ $('drug').value=r?.name||'';$('strength').value=r?.strength||'';$('formName').value=r?.requireForm?'':L.form(r?.form||'Tablet');
+ const vv=U.own($('unit').value)?[]:U.variants(meds,$('drug').value);
+ selectedVariant=vv.find(v=>v.code===r?.variant)?.code||vv.find(v=>U.formOf(v,v.kind)===r?.form&&v.kind===r?.unit)?.code||'';
+ suggest(false);
+}
+// What the form asks for: an own item has a name and an optional size, and no dosage form.
+function unitChoices(mine,value=$('unit').value){
+ $('unit').replaceChildren(...Object.entries(units).filter(([k])=>U.own(k)===mine).map(([k,n])=>new Option(n,k)));$('unit').value=value;
+}
+function itemFields(){
+ const mine=U.own($('unit').value);
+ $('drugLabel').textContent=T(mine?'Item name':'Medicine');$('drug').placeholder=T(mine?'e.g. Gloves':'Start typing a medicine name');
+ $('strengthLabel').textContent=T(mine?'Size (optional)':'Strength');$('strength').placeholder=T(mine?'e.g. Large':'e.g. 10/160 mg');
+ $('strength').required=!mine;$('formWrap').hidden=mine;$('strengthWrap').classList.toggle('wide',mine);
+ $('ownChoice').hidden=!!draft;
+ for(const b of document.querySelectorAll('[data-own]'))b.setAttribute('aria-pressed',String((b.dataset.own==='1')===mine));
+ unitChoices(mine);
+}
+for(const b of document.querySelectorAll('[data-own]'))b.onclick=()=>{
+ const mine=b.dataset.own==='1';if(mine===U.own($('unit').value))return;
+ unitChoices(mine,mine?'piece':'tablet');$('formName').value=L.form(forms[$('unit').value]);$('strength').value='';
+ suggest(true);preview();
+};
+function suggest(change){
+ const vs=U.own($('unit').value)?[]:U.variants(meds,$('drug').value);
+ if(vs.length===1)selectedVariant=vs[0].code;
+ const v=vs.find(x=>x.code===selectedVariant);
+ $('variantWrap').hidden=vs.length<2;
+ $('variant').replaceChildren(new Option(T('Choose the form or brand'),''),...vs.map(x=>new Option(U.label(x),x.code)));
+ $('variant').value=v?.code||'';
+ $('strengthOptions').replaceChildren(...U.choices(v).map(s=>new Option(s,s)));
+ if(change&&v){
+   const k=v.kind;
+   if(!draft)$('unit').value=k;
+   $('formName').value=L.form(U.formOf(v,k));
+ }
+ itemFields();
+}
+$('variant').onchange=()=>{
+ selectedVariant=$('variant').value;
+ if(selectedVariant==='313c')$('drug').value='Concor COR';
+ $('strength').value='';suggest(true);preview()
+};
+function lockCard(){
+ const locked=!!$('known').value;for(const i of ['drug','strength','unit','formName'])$(i).disabled=locked;
+ $('details').hidden=locked;
+}
+function open(type,card,transfer=null,orig=null){
+ if(!ready||saving||S.read('pending'))return;
+ coverage='';verifyKey='';
+ ackKey='';draft=transfer;reverse=orig;ticket=crypto.randomUUID();$('editForm').reset();
+ $('known').replaceChildren(new Option(T('New medicine or item'),''));
+ for(const c of cardList())$('known').add(new Option(display(c),String(c.seq)));
+ $('known').value=card?String(card.seq):'';
+ $('knownWrap').hidden=!cards.size;$('known').disabled=!!reverse;
+ setItem(card||draft);lockCard();
+ $('movement').disabled=!!reverse;$('movement').querySelector('[value="reversal"]').hidden=!reverse;$('movement').querySelector('[value="reversal"]').disabled=!reverse;
+ $('movement').value=type; // Last, because Chrome picks the first option when one is disabled while nothing is chosen.
+ $('quantity').value=reverse?.quantity??draft?.quantity??'';$('quantity').disabled=!!reverse||!!draft;
+ $('typeWrap').hidden=!!draft;$('calcIntent').hidden=!draft;
+ $('unit').disabled=!!card||!!draft;
+ if(draft){
+   const last=S.read('review');
+   if(last?.draftId===draft.draftId&&last?.draftId&&last.signature===JSON.stringify([draft.name,draft.strength,draft.form,draft.unit,draft.variant])){
+     if(['receipt','count'].includes(last.action))$('movement').value=last.action;
+     coverage=last.coverage||'';
+     for(const f of reviewFields)$(f).value=last[f]||'';
+     if(last.product){
+       const previous=resolveCard(last.product);
+       $('known').value=previous?String(previous.seq):'';
+       setItem(previous||last.product);
+       if(!previous)$('formName').value=L.form(last.product.form);
+       lockCard();$('unit').disabled=true;
+     }
+   }
+ }
+ $('reason').hidden=!reverse;$('note').required=!!reverse;
+ $('optional').hidden=!!reverse;$('optional').open=false;$('problem').textContent='';
+ const lines=Array.isArray(draft?.lines)?draft.lines:null;
+ $('calcCard').hidden=!lines;$('unitRow').hidden=!!lines;$('editor').classList.toggle('fromCount',!!lines);
+ if(lines){
+   $('ccTitle').textContent=own(draft)?L.product(draft.name,draft.strength)||T('Own item'):[L.product(draft.name,draft.strength),L.form(draft.form)].filter(Boolean).join(' ');
+   $('ccTotal').textContent=amount(draft,draft.quantity);
+   $('ccLines').replaceChildren(...lines.map((x,i)=>{
+     const row=document.createElement('div'),words=document.createElement('span'),what=document.createElement('small'),sum=document.createElement('b');
+     if(lines.length>1){const name=document.createElement('b');name.textContent=T('Section {n}',{n:i+1});words.append(name);sum.textContent=num(x.total)}
+     what.textContent=L.note(x.note,draft.unit);words.append(what);row.append(words,sum);return row;
+   }));
+ }
+ $('fromCalc').hidden=!!lines||!draft&&!orig;
+ $('fromCalc').textContent=draft?[L.product(draft.name,draft.strength),L.form(draft.form)].filter(Boolean).join(' ')+'\n'+amount(draft,draft.quantity)+'\n'+L.note(draft.note,draft.unit):orig?T('Reverse {n}, {kind} of {q}',{n:L.ref(orig.seq),kind:lower(movements[orig.kind]),q:amount(orig,orig.quantity)}):'';
+ preview();$('editor').showModal();$('editor').scrollTop=0;
+}
+const amount=(r,n)=>(n<0?L.ltr(num(n)):num(n))+' '+unitOf(r,n);
+function editCalculation(){
+ if(!draft||saving||S.read('pending'))return;
+ $('editor').close();$('returnReview').hidden=true;window.editStockCalculation();
+}
+$('editCalc').onclick=editCalculation;
+for(const b of document.querySelectorAll('[data-intent]'))b.onclick=()=>{
+ $('movement').value=b.dataset.intent;coverage='';preview();toTick();
+};
+// When the tick is all that is missing, show it: it can be below the screen while Record stays grey.
+function toTick(){
+ if(!$('post').disabled||$('verifyWrap').hidden||$('verifyProduct').checked)return;
+ $('verifyProduct').checked=true;preview();const ready=!$('post').disabled;
+ $('verifyProduct').checked=false;preview();
+ if(ready)$('verifyWrap').scrollIntoView({block:'nearest'});
+}
+for(const b of document.querySelectorAll('[data-coverage]'))b.onclick=()=>{coverage=b.dataset.coverage;preview();toTick()};
+function preview(){
+ const d=identity(),selected=Number($('known').value),same=equivalents(d);
+ const prev=selected?rows.find(r=>r.seq===selected):same.length===1?same[0]:null;
+ const item=prev?.item||key(d),base=prev?.balance||0;
+ const variants=own(d)?[]:U.variants(meds,d.name),v=variants.find(x=>x.code===selectedVariant);
+ const invalidVariant=!selected&&variants.length>1&&!v;
+ const wrongForm=!selected&&v&&['26','277','277s','96','323','258','401','313','313c'].includes(v.code)&&(d.unit!==v.kind||U.normText(d.form)!==U.normText(U.formOf(v,v.kind)));
+ const changed=draft&&((draft.name&&U.normText(draft.name)!==U.normText(d.name))||(draft.strength&&key({...draft,name:d.name,form:d.form,unit:d.unit})!==key(d))||(draft.name&&draft.form&&draft.form!=='Other'&&U.normText(draft.form)!==U.normText(d.form)));
+ const raw=StockMath.digits($('quantity').value.trim()),q=/^\d+$/.test(raw)?Number(raw):NaN;
+ const k=$('movement').value,say=n=>amount(d,n);
+ $('scopeChoice').hidden=k!=='count';
+ const partial=k==='count'&&coverage==='partial';
+ $('partialHint').hidden=!partial;
+ $('scopeAsk').textContent=d.name?T('Is this all your stock of {x}?',{x:L.product(d.name,d.strength)}):T('Is this all your stock of this medicine?');
+ for(const b of document.querySelectorAll('[data-intent]'))b.setAttribute('aria-pressed',String(b.dataset.intent===k));
+ for(const b of document.querySelectorAll('[data-coverage]'))b.setAttribute('aria-pressed',String(b.dataset.coverage===coverage));
+ if(draft&&!saving&&draft.draftId&&S.read('draft')?.draftId===draft.draftId){
+   S.write('review',{draftId:draft.draftId,action:k,coverage,product:{...d,variant:selectedVariant},
+     signature:JSON.stringify([draft.name,draft.strength,draft.form,draft.unit,draft.variant]),...Object.fromEntries(reviewFields.map(f=>[f,$(f).value]))});
+ }
+ const allowed=Number.isSafeInteger(q)&&(q>0||q===0&&['opening','count','reversal'].includes(k));
+ const next=k==='count'?q:base+(reverse?-reverse.delta:k==='issue'?-q:q);
+ const exists=k==='opening'&&moved.has(item);
+ const clean=x=>x.trim().replace(/\s+/g,' ').replace(/[A-Z]/g,c=>c.toLowerCase()); // As the ledger rules compare them.
+ const repeated=k==='receipt'&&clean($('ref').value)&&rows.findLast(r=>r.item===item&&r.kind==='receipt'&&!voids.has(r.seq)&&clean(r.ref)===clean($('ref').value)&&clean(r.batch)===clean($('batch').value));
+ // Reversing an entry from before a count moves the balance away from what was counted.
+ const counted=reverse&&reverse.kind!=='count'&&rows.findLast(r=>r.item===item&&r.kind==='count'&&r.seq>reverse.seq&&!voids.has(r.seq)&&r.quantity===r.balance);
+ const approval=[counted?T('Reverse {n} even though count {m} later confirmed {q}.',{n:L.ref(reverse.seq),m:L.ref(counted.seq),q:say(counted.quantity)}):'',changed?T('Use the original tally for {card} instead.',{card:display(d)}):'',repeated?T('Record a separate delivery despite matching receipt {n} ({q}).',{n:L.ref(repeated.seq),q:num(repeated.quantity)}):''].filter(Boolean).join(' ');
+ const check=JSON.stringify([approval,item,prev?.seq,q,k]);
+ if(check!==ackKey){$('ack').checked=false;ackKey=check}
+ $('ackWrap').hidden=!approval;$('ackText').textContent=approval;
+ $('countReason').hidden=k!=='count';
+ $('editTitle').textContent=movements[k]||T('Review stock');$('qLabel').textContent=reverse?T('Original quantity'):k==='count'?T('Quantity counted'):movements[k]||T('Quantity');
+ $('before').textContent=say(base);$('after').textContent=k&&!partial&&allowed&&Number.isSafeInteger(next)?say(next):'';
+ const gap=k==='count'&&coverage&&!partial&&allowed&&prev?q-base:0;$('diff').hidden=!gap;$('diff').textContent=gap?signed(gap):'';
+ const movedDuring=draft&&k==='count'&&prev&&(draft.baseline==null||prev.seq>draft.baseline);
+ const signature=JSON.stringify([key(d),k,q,prev?.seq,coverage,selectedVariant]);
+ if(signature!==verifyKey){$('verifyProduct').checked=false;verifyKey=signature}
+ const sizes=draft?.sizes?.reduce((a,b)=>a===''?String(b):T('{a} or {b}',{a,b}),'');
+ const label=d.name?display(d):lower(description(d));
+ $('confirmCard').hidden=!draft||!!prev&&!!$('known').value;
+ $('confirmCard').textContent=T(prev?'Existing card: {x}':'New card: {x}',{x:label});
+ $('verifyWrap').hidden=!draft||!k||partial;
+ $('verifyText').textContent=(movedDuring?T('Stock changed or the starting balance is unknown. Recheck this count.')+' ':'')+
+   (draft?.needsCheck||changed?T('Product changed. Recheck the pack size and extras.')+' ':'')+
+   (sizes?T('I verified the product and quantity, {sizes} per pack.',{sizes}):T('I verified the product and quantity.'));
+ const msg=reverse&&!$('note').value.trim()?'Write the reason for the reversal.':!k?'Choose Physical count or Stock received.':k==='count'&&!coverage?'Answer whether this is all your stock.':partial?'Section subtotal only. No difference or balance change will be logged.':draft?.requireForm&&(!d.form||U.normText(d.form)==='other')?'Enter the dosage form printed on the pack.':!selected&&same.length>1?'Multiple matching cards. Select the correct stock card.':invalidVariant?'Select the product form or brand.':!selected&&U.conflict(v,d.strength)?'Check strength. This matches another product option.':wrongForm||(!selected&&v&&v.kind!=='unit'&&d.unit!==v.kind)?'The unit or dosage form does not match the selected product.':!reverse&&!own(d)&&U.placeholder(d.strength)?'Enter the strength on the pack.':exists?'This stock card already has movements. Choose Stock received for a delivery.':raw&&!allowed?'Enter a valid whole quantity.':next<0?'Insufficient stock. This would create a negative balance.':allowed&&!Number.isSafeInteger(next)?'Result exceeds the allowed quantity.':draft&&d.unit!==draft.unit?'The unit differs from the calculator. Check the stock card.':'';
+ $('explanation').textContent=(msg?T(msg):k==='count'?!allowed?T('The balance will be set to what you counted.'):!prev?T('This starts the card at {q}.',{q:say(q)}):q===base?T('The count matches. The balance stays {q}.',{q:say(base)}):T('The balance will change from {a} to {q}. Difference: {d}.',{a:num(base),q:say(q),d:signed(q-base)+' '+unitOf(d,Math.abs(q-base))}):T(k==='receipt'?'Only enter newly delivered stock.':k==='opening'?'Enter existing stock once, before the first receipt.':reverse?'A correction is added. The original entry stays on the log.':'This quantity will be deducted from the balance.'))+(repeated?' '+T('This reference and batch already appear on this card. Check for a duplicate.'):'');
+ $('post').textContent=saving?T('Saving…'):partial&&draft?T('Continue counting'):labels[k]||T('Choose an action');
+ $('post').disabled=saving||!!msg||!allowed||!!approval&&!$('ack').checked||!!draft&&!$('verifyProduct').checked;
+ if(partial&&draft)$('post').disabled=saving;
+ $('editForm').noValidate=!!(partial&&draft);
+ return {...d,coverage:k==='count'?coverage:undefined,update:k==='count'?true:undefined,prior:prev?.seq||0,kind:k,quantity:q,ref:$('ref').value.trim(),batch:$('batch').value.trim(),expiry:$('expiry').value,note:reverse?$('note').value.trim():[draft&&draft.quantity===q?draft.note:'',changed?'Reassignment confirmed.':'',k==='count'?$('comment').value.trim():''].filter(Boolean).join(' '),reversed:reverse?.seq,token:ticket,confirmReceipt:repeated?.seq};
+}
+$('known').onchange=()=>{const c=rows.find(r=>r.seq===Number($('known').value));setItem(c||draft);lockCard();if(draft)$('unit').disabled=true;preview()};
+$('unit').onchange=()=>{$('formName').value=L.form(forms[$('unit').value]);preview()};
+$('drug').oninput=()=>{const name=catalogNames.get($('drug').value);if(name)$('drug').value=name;$('strength').value='';selectedVariant='';suggest(true)};
+$('editForm').oninput=()=>{$('problem').textContent='';preview()};
+$('editForm').onchange=e=>{if(e.target===$('movement'))coverage='';preview()};
+$('cancel').onclick=$('discard').onclick=()=>{if(!saving)$('editor').close()};
+$('editor').oncancel=e=>{if(saving)e.preventDefault()};
+$('editor').addEventListener('close',()=>{$('returnReview').hidden=!S.read('tally')||!!S.read('pending')});
+$('returnReview').onclick=()=>{
+ const transfer=S.read('tally');
+ if(!transfer){$('returnReview').hidden=true;return}
+ open('',resolveCard(transfer),transfer);
+};
+// Keep the submitted payload immutable while the result is unknown. A retry
+// always uses the original server token, never a fresh transaction.
+async function request(payload){
+ const {status,data:result}=await StockStore.post(payload);
+ if(status!==200||!Object.hasOwn(result,'seq')){
+   const error=new Error(result.error||'Save not confirmed.');
+   error.definite=status===409||status===400;throw error;
+ }
+ return result.seq;
+}
+function pendingView(p){
+ $('uncertain').hidden=!p;
+ $('returnReview').hidden=!!p||!S.read('tally');
+ if(p){
+   const a=p.payload;
+   $('pendingText').textContent=T('{kind}, {card}, {n}. Check this entry before making another. A retry sends the same entry only.',{kind:movements[a.kind],card:display(a),n:num(a.quantity)});
+   $('uncertain').scrollIntoView({block:'nearest'});
+ }
+}
+async function confirmed(p,seq){
+ const d=p.payload;
+ if(p.draftId&&S.read('draft')?.draftId===p.draftId){
+   if(p.sizes?.length)S.pack(d,p.sizes);
+   S.reset();
+ }
+ if(p.legacy)S.reset();
+ S.clear('pending');pendingView(null);draft=null;
+ $('editor').close();
+ const ok=await reload(T({receipt:'Receipt recorded: {x}, {n}.',opening:'Opening balance saved: {x}, {n}.',count:'Count recorded: {x}, {n}.',reversal:'Reversal saved: {x}, {n}.',issue:'Issue recorded: {x}, {n}.'}[d.kind],{x:L.product(d.name,d.strength),n:L.ref(seq)})+(d.kind==='count'&&d.update?' '+T('Balance is now {q}.',{q:amount(d,d.quantity)}):'')+' '+T('It is waiting to be copied to paper.'));
+ if(ok){switchTo(true,rows.find(r=>r.seq===seq)?.item||key(d));$('notice').focus()}
+}
+async function submitSaved(p,check=false,retry=false){
+ if(saving)return;
+ saving=true;$('retrySave').disabled=true;$('post').disabled=true;$('post').textContent=T('Saving…');$('entryContent').inert=true;
+ try{
+   if(check){
+     const seq=await request({kind:'checkSave',token:p.payload.token});
+     if(seq)return await confirmed(p,seq);
+     if(!retry){pendingView(p);return}
+   }
+   const seq=await request(p.payload);
+   if(!seq)throw Error('No entry number');
+   await confirmed(p,seq);
+ }catch(err){
+   if(err.definite){
+     S.clear('pending');pendingView(null);
+     if($('editor').open){
+       $('problem').textContent=L.error(err.message);$('problem').scrollIntoView({block:'nearest'});
+     }else notice(L.error(err.message)+' '+T('Refresh and review your count.'),true);
+   }else{
+     $('editor').close();pendingView(p);
+     notice(T(StockStore.mode==='device'?'The phone did not confirm the save. Check that it has free space, then tap Check and retry.':'Connection interrupted. Check the saved entry before retrying.'),true);
+   }
+ }finally{
+   saving=false;$('retrySave').disabled=false;$('entryContent').inert=false;
+   if($('editor').open)preview();
+ }
+}
+$('retrySave').onclick=()=>{const p=S.read('pending');if(p)submitSaved(p,true,true)};
+// Return on the phone keyboard goes to the next box. Only the button saves.
+$('editForm').addEventListener('keydown',e=>{
+ if(e.key!=='Enter'||e.isComposing||!e.target.matches('input:not([type=checkbox])'))return;
+ e.preventDefault();
+ const boxes=[...$('entryContent').querySelectorAll('input:not([type=checkbox]),select')].filter(x=>!x.disabled&&x.offsetParent),next=boxes[boxes.indexOf(e.target)+1];
+ if(next)next.focus();else e.target.blur();
+});
+// Keep the keyboard where it is while a button below it is tapped, so the button cannot move away.
+for(const id of ['editForm','limitForm'])$(id).querySelector('.editActions').addEventListener('mousedown',e=>e.preventDefault());
+$('editForm').onsubmit=async e=>{
+ e.preventDefault();if(saving||!ready||S.read('pending'))return;
+ if(draft&&$('movement').value==='count'&&coverage==='partial'){editCalculation();return}
+ const d=preview();if($('post').disabled)return;
+ if(!d.name||!d.strength&&!own(d)||!d.form||reverse&&!d.note){$('problem').textContent=T('Complete all required fields.');return}
+ if(draft&&draft.draftId!==S.read('draft')?.draftId){$('problem').textContent=T('Count changed. Reopen the calculator.');return}
+ const p={payload:d,draftId:draft?.draftId,sizes:draft?.sizes,legacy:!!draft&&!draft.draftId};
+ if(!S.write('pending',p)){$('problem').textContent=T('Enable tab storage before saving.');return}
+ await submitSaved(p);
+};
+$('paper').onclick=()=>{$('moreMenu').open=false;
+ const phone=window.PharmacyPhone;if(!phone){window.print();return}
+ preparePrint();
+ // Let the full table be laid out first.
+ requestAnimationFrame(()=>requestAnimationFrame(()=>phone.print('Habba').catch(()=>notice(T('Could not open the print screen.'),true))));
+};
+// The printed table is only made when it is needed.
+function preparePrint(){
+ document.querySelector('#ledgerMain>.printOnly')?.remove();
+ const list=(paperMode?rows:filtered()).slice().reverse();if(list.length)$('ledgerMain').insertAdjacentHTML('beforeend',printTable(list));
+}
+addEventListener('beforeprint',preparePrint);
+// The app can stay open for days: "Today" and the expiry dates must follow the calendar.
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ready&&drawnDay!==kuwaitDay(new Date()))render()});
+$('csv').onclick=()=>{$('moreMenu').open=false;exportRows(paperMode?rows:filtered())};
+function exportRows(records){
+ const cells=[['Entry','Kuwait time','Medication','Strength','Form','Unit','Transaction','Stock received','Other change','Physical count','Running balance','Batch','Expiry','Reference','Notes','Reversed entry','Profile','Paper status','Paper status time'].map(h=>T(h)),...records.map(r=>[r.seq,time(r.stamp),r.name,r.strength,L.form(r.form),units[r.unit],movements[r.kind],r.kind==='receipt'?r.quantity:'',r.kind!=='receipt'&&(r.kind!=='count'||r.delta)?r.delta:'',r.kind==='count'?r.quantity:'',r.balance,r.batch,r.expiry,r.ref,L.plain(L.note(r.note,r.unit)),r.reversed||'',actorOf(r),T(paperState.get(r.seq)?.copied?'Copied to paper':'Awaiting paper'),paperState.get(r.seq)?time(paperState.get(r.seq).stamp):''])];
+ const quote=v=>'"'+(typeof v==='string'&&/^\s*[=+@-]/.test(v)?"'":'')+String(v).replace(/"/g,'""')+'"';
+ const file='\ufeff'+cells.map(row=>row.map(quote).join(',')).join('\r\n'),name='habba-stock-'+kuwaitDay(new Date())+'.csv';
+ // A phone app has no downloads: hand the file to the phone's share screen.
+ if(window.PharmacyPhone){PharmacyPhone.share(name,file).catch(()=>notice(T('Could not open the share screen. Nothing was exported.'),true));return}
+ const url=URL.createObjectURL(new Blob([file],{type:'text/csv;charset=utf-8'}));
+ const link=document.createElement('a');link.href=url;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),15000);
+}
+async function start(){
+ let erased=false;try{erased=!!sessionStorage.getItem('erased');sessionStorage.removeItem('erased')}catch{}
+ if(!await reload(erased?T('Everything was erased.'):''))return;
+ const pending=S.read('pending');pendingView(pending);
+ if(pending){await submitSaved(pending,true);return}
+ if(new URL(location.href).searchParams.get('review')==='1'){
+  const d=JSON.parse(sessionStorage.getItem('personal-tally')||'null');
+  if(d&&Object.hasOwn(units,d.unit)&&Number.isSafeInteger(d.quantity)){
+   open('',resolveCard(d),d);
+  }else notice(T('No pending calculator count. Start a new calculation.'),true);
+  window.history.replaceState(null,'',location.pathname);
+ }
+}
+$('reviewOnly').hidden=!meds.length;
+// On the phone, unfinished work is first restored from the device database.
+(S.ready?S.ready.then(start):start()).finally(()=>{
+ PharmacyGuide.start({review:$('editor').open,pending:!!S.read('pending'),draft:!!S.read('draft')});
+ if(typeof PharmacySplash!=='undefined')PharmacySplash.ready(); // Last: the splash leaves above whatever is open.
+});
+window.addEventListener('pageshow',e=>{if(e.persisted&&!document.documentElement.classList.contains('locked')){
+  if($('editor').open&&draft)$('editor').close();
+  if(!$('editor').open)start()
+ }});
+})();

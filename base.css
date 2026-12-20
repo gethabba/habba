@@ -1,0 +1,93 @@
+/* Design tokens. Light is the default; dark follows the system unless the
+   person picked Light or Dark (data-theme on <html>, set by theme.js). */
+:root{
+  --page:#FFFFFF;--surface:#F5F8FA;--text:#101E3D;--text-2:#506075;--line:#DCE5E9;--edge:rgba(80,96,117,.42);
+  --primary:#00675D;--primary-press:#004F47;--on-primary:#FFFFFF;--selected:#DFF6EF;
+  --full:#AAF0CC;--full-ink:#103A30;--missing:#FFC1B8;--missing-ink:#632519;--open:#FFDD91;--open-ink:#4A3100;
+  --negative:#B42318;--badge:#B42318;--focus:#B45309;
+  --warn-bg:#FFF3D6;--warn-ink:#6B4200;--danger-bg:#FDECEA;--danger-ink:#8C2A1B;
+  --backdrop:rgba(6,20,40,.55);
+  --gutter:clamp(16px,4vw,48px);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){
+  --page:#0E1923;--surface:#192C3A;--text:#E6F1FA;--text-2:#B0C4D3;--line:#364D60;--edge:rgba(176,196,211,.46);
+  --primary:#72DFC6;--primary-press:#9BEAD8;--on-primary:#092E29;--selected:#163E3B;
+  --full:#154640;--full-ink:#A3F6E5;--missing:#492825;--missing-ink:#FFB8A5;--open:#49361A;--open-ink:#FFDB82;
+  --negative:#FFB8A5;--badge:#E5533F;--focus:#FFB25C;
+  --warn-bg:#3A2E17;--warn-ink:#FFDB82;--danger-bg:#3A1F1C;--danger-ink:#FFB8A5;
+  --backdrop:rgba(0,0,0,.62);color-scheme:dark}}
+:root[data-theme=dark]{
+  --page:#0E1923;--surface:#192C3A;--text:#E6F1FA;--text-2:#B0C4D3;--line:#364D60;--edge:rgba(176,196,211,.46);
+  --primary:#72DFC6;--primary-press:#9BEAD8;--on-primary:#092E29;--selected:#163E3B;
+  --full:#154640;--full-ink:#A3F6E5;--missing:#492825;--missing-ink:#FFB8A5;--open:#49361A;--open-ink:#FFDB82;
+  --negative:#FFB8A5;--badge:#E5533F;--focus:#FFB25C;
+  --warn-bg:#3A2E17;--warn-ink:#FFDB82;--danger-bg:#3A1F1C;--danger-ink:#FFB8A5;
+  --backdrop:rgba(0,0,0,.62);color-scheme:dark}
+:root{font:100%/1.45 system-ui,-apple-system,"SF Pro Text",Roboto,"Segoe UI",sans-serif;color:var(--text);background:var(--page);-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+/* Habba brand colours, exactly as in brand/tokens. The logo is never recoloured: each theme has its own version. */
+:root{--habba-splash-background:#F6F8F8;--habba-splash-capsule-left:#0E2A47;--habba-splash-capsule-right:#0E8A8A;--habba-splash-arabic-word:#FFFFFF;--habba-splash-wordmark:#0E2A47;--habba-splash-tagline:#0A6E6E;--habba-splash-tablet-a:#0A6E6E;--habba-splash-tablet-b:#0E2A47;--habba-shine:1}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--habba-splash-background:#0E2A47;--habba-splash-capsule-left:#FFFFFF;--habba-splash-capsule-right:#7FD3CD;--habba-splash-arabic-word:#0E2A47;--habba-splash-wordmark:#FFFFFF;--habba-splash-tagline:#7FD3CD;--habba-splash-tablet-a:#7FD3CD;--habba-splash-tablet-b:#FFFFFF;--habba-shine:0}}
+:root[data-theme=dark]{--habba-splash-background:#0E2A47;--habba-splash-capsule-left:#FFFFFF;--habba-splash-capsule-right:#7FD3CD;--habba-splash-arabic-word:#0E2A47;--habba-splash-wordmark:#FFFFFF;--habba-splash-tagline:#7FD3CD;--habba-splash-tablet-a:#7FD3CD;--habba-splash-tablet-b:#FFFFFF;--habba-shine:0}
+.hL{fill:var(--habba-splash-capsule-left)}.hR{fill:var(--habba-splash-capsule-right)}.hA{fill:var(--habba-splash-arabic-word)}.hN{fill:var(--habba-splash-wordmark)}.hT{fill:var(--habba-splash-tagline)}.hShine{opacity:var(--habba-shine)}
+*{box-sizing:border-box}body,h1,h2,h3,p,figure,dl,dd{margin:0}
+button,input,select{font:inherit;color:inherit}
+a,button{color:var(--primary);cursor:pointer;touch-action:manipulation;text-underline-offset:4px}
+button{border:0;background:none;font-weight:600;padding:0;min-height:44px}
+button:disabled{color:var(--text-2);cursor:default}
+:is(button,input,select,a,summary,canvas):focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+[hidden]{display:none!important}
+.wrap{width:min(100%,960px);padding-inline:var(--gutter);margin:auto}
+.num{font-variant-numeric:tabular-nums}
+dialog{border:0;padding:0;border-radius:20px;max-width:min(92vw,700px);width:100%;max-height:90vh;max-height:90dvh;color:var(--text);background:var(--page);overscroll-behavior:contain}
+dialog::backdrop{background:var(--backdrop)}
+body:has(dialog[open]){overflow:hidden}
+@media(max-width:480px){dialog{max-width:100%;max-height:96dvh;border-radius:16px 16px 0 0;margin:auto 0 0}}
+
+/* Outline icons from the sprite in ledger.html */
+svg.i{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+
+/* Buttons */
+.primary{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:10px 18px;border-radius:12px;background:var(--primary);color:var(--on-primary);font-weight:650;font-size:1.05rem}
+.primary:hover:not(:disabled){background:var(--primary-press)}
+.primary:disabled{opacity:.5;color:var(--on-primary)}
+.outline,.plainBtn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:8px 14px;border:1px solid var(--edge);border-radius:12px;color:var(--primary);background:var(--page);font-weight:600}
+.outline:hover:not(:disabled),.plainBtn:hover:not(:disabled){background:var(--selected)}
+.iconBtn{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:12px;color:var(--text)}
+.iconBtn:hover{background:var(--surface)}
+.textBtn{color:var(--primary);font-weight:600;padding:0 4px}
+
+/* Segmented control: one solid selected segment */
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px;padding:3px;border-radius:12px;background:var(--surface)}
+.seg>button{min-height:42px;border-radius:10px;color:var(--text-2);font-weight:500;padding:4px 8px;line-height:1.2}
+.seg>button[aria-pressed=true],.seg>button[aria-current=page]{background:var(--primary);color:var(--on-primary);font-weight:650}
+
+/* Bottom navigation: Count, Ledger, Paper */
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:20;display:grid;grid-template-columns:repeat(3,1fr);background:var(--page);border-top:1px solid var(--line);padding:4px max(8px,env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom))}
+.tabbar button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:54px;color:var(--text-2);font-size:.78rem;font-weight:500}
+.tabbar svg.i{width:24px;height:24px}
+.tabbar [aria-current=page]{color:var(--primary);font-weight:700}
+.tabbar .countBadge{position:absolute;top:2px;inset-inline-start:calc(50% + 6px);margin:0}
+.countBadge{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:var(--badge);color:#fff;font-size:.72rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+@media print{.tabbar{display:none!important}}
+/* Icons grow with the text size, within limits. */
+svg.i{width:calc(22px*var(--ts,1));height:calc(22px*var(--ts,1))}
+.tabbar{grid-template-columns:repeat(3,minmax(0,1fr))}
+.tabbar svg.i{width:calc(24px*min(var(--ts,1),1.3));height:calc(24px*min(var(--ts,1),1.3))}
+/* Sheets stop below the status bar and notch (the inset is 0 where the system already keeps it clear). */
+:root{--sheet:calc(100dvh - max(8px,env(safe-area-inset-top,0px) + 8px))}
+@media(max-width:480px){dialog{max-height:min(96dvh,var(--sheet))}}
+/* iPhone keyboard open (set by native.js): the sheet ends above the keyboard. */
+.kbOpen :is(#editor,#limits,#packDialog)[open]{--safe:env(safe-area-inset-top,0px);position:fixed;inset:calc(var(--kbTop) + var(--safe)) 0 auto;margin:0 auto;max-height:calc(var(--kbView) - var(--safe))}
+.kbOpen .editActions{padding-bottom:10px}
+/* The bar above the tab bar sits exactly on it, also when enlarged text makes the tab bar taller. */
+:root{--tabH:calc(64px + (var(--ts,1) - 1)*45px)}
+.tabbar{box-sizing:border-box;height:calc(var(--tabH) + env(safe-area-inset-bottom,0px))}
+/* Sheets take focus when a sheet above them closes; Safari would outline the whole sheet. */
+dialog:focus,dialog:focus-visible{outline:none}
+/* Arabic: the page is mirrored by dir=rtl. Arrows and undo follow; the shelf map and the
+   minus/plus steppers do not, so column 1 stays on the left as on the real shelf. */
+[dir=rtl] :is(h1,h2,h3){letter-spacing:0!important}
+[dir=rtl] use:is([href="#i-chev-r"],[href="#i-chev-l"],[href="#i-undo"],[href="#i-redo"],[href="#i-reversal"],[href="#i-list"]){transform:translateX(24px) scaleX(-1)}
+[dir=rtl] :is(input,textarea):not([inputmode=numeric]){text-align:right}
+[dir=rtl] input:placeholder-shown{direction:rtl}
