@@ -17,6 +17,17 @@
   function layerCount(model,z){
     return model.left[z-1]+'/'+model.area;
   }
+  const SIDE=26,EDGE=20,LEAST=9.5;
+  // Gaps and opened packs with no side on the outside of the closed stack, as seen from here.
+  // A gap behind another gap counts too: its drawing is covered by the one in front.
+  function concealed(model,cs,sn){
+    const {rows,cols,layers,area,empty,open,left}=model,front=cs>=0?rows-1:0,side=sn>=0?cols-1:0;
+    const buried=id=>{const at=id%area;return Math.floor(at/cols)!==front&&at%cols!==side};
+    let hidden=0;
+    for(let z=0;z<layers-1;z++)if(left[z]<area)for(let id=z*area;id<(z+1)*area;id++)if(empty[id]&&buried(id))hidden++;
+    for(const id of open.keys())if(id<(layers-1)*area&&buried(id))hidden++;
+    return hidden;
+  }
   function camera(model,state,width,height){
     const {rows,cols,layers}=model;
     const angle=state.angle*Math.PI/180, tilt=state.tilt*Math.PI/180;
@@ -25,12 +36,17 @@
     const span=Math.abs(w*cs)+Math.abs(d*sn),depth=Math.abs(w*sn)+Math.abs(d*cs);
     // Separate far enough to reveal the entire footprint on each layer.
     const step=.68+(state.separate&&n>1?depth*st/ct+.3:0), h=.68+step*(n-1);
-    const scale=Math.min((width-22)/(span+.3),(height-22)/(depth*st+h*ct+.32));
+    // Room around the shelf for the row, column and layer numbers.
+    const across=(width-2*SIDE)/(span+.3),tall=depth*st+h*ct+.32,whole=(height-2*EDGE)/tall;
+    // Separated layers never shrink below a countable pack. What does not fit is reached by dragging.
+    const apart=state.separate&&!state.isolate&&whole<LEAST;
+    const scale=Math.min(across,apart?LEAST+Math.min(9.5,2.5*(LEAST-whole)):whole);
+    const rest=tall*scale+2*EDGE-height,over=rest>.5?rest:0,shift=over/2*Math.max(-1,Math.min(1,state.pan??1));
     function point(x,y,z){
       return [width/2+scale*((x-w/2)*cs-(y-d/2)*sn),
-              height/2+scale*(((x-w/2)*sn+(y-d/2)*cs)*st-(z-h/2)*ct)];
+              height/2+shift+scale*(((x-w/2)*sn+(y-d/2)*cs)*st-(z-h/2)*ct)];
     }
-    return {point,step,scale,w,d,cs,sn};
+    return {point,step,scale,over,w,d,cs,sn,st};
   }
   // Colours come from the page's design tokens, so light and dark both work.
   const hex=v=>{v=v.trim().replace('#','');if(v.length===3)v=[...v].map(c=>c+c).join('');const n=parseInt(v.slice(0,6),16);return [n>>16&255,n>>8&255,n&255]};
@@ -39,7 +55,7 @@
     const css=typeof getComputedStyle==='function'?getComputedStyle(el):null;
     const v=(name,fallback)=>(css&&css.getPropertyValue(name).trim())||fallback;
     return {full:v('--full','#AAF0CC'),fullInk:v('--full-ink','#103A30'),missing:v('--missing','#FFC1B8'),missingInk:v('--missing-ink','#632519'),
-      open:v('--open','#FFDD91'),openInk:v('--open-ink','#4A3100'),surface:v('--surface','#F5F8FA'),line:v('--line','#DCE5E9'),page:v('--page','#FFFFFF')};
+      open:v('--open','#FFDD91'),openInk:v('--open-ink','#4A3100'),surface:v('--surface','#F5F8FA'),line:v('--line','#DCE5E9'),page:v('--page','#FFFFFF'),ink:v('--text','#101E3D')};
   }
   // Light falls from above: the top face is the lightest, side faces are shaded toward black.
   const isDark=p=>hex(p.page).reduce((a,b)=>a+b,0)<384;
@@ -103,30 +119,77 @@
     const ctx=canvas.getContext('2d');
     ctx.setTransform(dpr,0,0,dpr,0,0);
     ctx.clearRect(0,0,width,height);
-    const cam=camera(model,state,width,height), {point,cs,sn,w,d,step}=cam;
+    const cam=camera(model,state,width,height), {point,cs,sn,w,d,step,scale,st}=cam;
     ctx.beginPath();
     for(const [x,y] of [[-.1,-.1],[w+.1,-.1],[w+.1,d+.1],[-.1,d+.1]])ctx.lineTo(...point(x,y,-.035));
     const p=palette(canvas);
     ctx.closePath();ctx.fillStyle=p.surface;ctx.fill();ctx.lineWidth=1;ctx.strokeStyle=p.line;ctx.stroke();
     const tiles=buffers.map((buffer,index)=>stamp(cam,index,dpr,buffer,p));
-    const start=state.isolate?state.isolate-1:0,end=state.isolate||layers;
+    let start=state.isolate?state.isolate-1:0,end=state.isolate||layers;
+    const base=start,reach=(Math.abs(w*sn)+Math.abs(d*cs))*st*scale/2;
+    // Vertical extent of one layer on the screen.
+    const level=z=>[point(w/2,d/2,(z-base)*step+.68)[1]-reach,point(w/2,d/2,(z-base)*step)[1]+reach];
+    let low=start+1,high=end;
+    if(cam.over){
+      while(start<end-1&&level(start)[0]>height)start++;
+      while(end>start+1&&level(end-1)[1]<0)end--;
+      // Name the layers that are whole; between two layers, the one in the middle of the picture.
+      const whole=[],middle=[];
+      for(let z=start;z<end;z++){
+        const [top,bottom]=level(z);
+        if(top>=-2&&bottom<=height+2)whole.push(z+1);
+        middle.push([Math.abs((top+bottom-height)/2),z+1]);
+      }
+      if(whole.length){low=whole[0];high=whole.at(-1)}
+      else low=high=middle.sort((a,b)=>a[0]-b[0])[0][1];
+    }
     // Back to front in each axis. On very large solid stacks skip fully occluded boxes.
     for(let z=start;z<end;z++)for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
       const r=cs>=0?j:rows-1-j,c=sn>=0?i:cols-1-i;
       const id=z*area+r*cols+c;
       if(empty.length>6000&&!state.separate&&z+1<end&&j+1<rows&&i+1<cols&&
          !empty[id]&&!empty[id+area]&&!empty[id+(cs>=0?cols:-cols)]&&!empty[id+(sn>=0?1:-1)])continue;
-      const [x,y]=point(c*1.2,r,(z-start)*step),tile=tiles[model.open.has(id)?2:empty[id]];
+      const [x,y]=point(c*1.2,r,(z-base)*step),tile=tiles[model.open.has(id)?2:empty[id]];
       ctx.drawImage(tile.canvas,x-tile.pad,y-tile.pad,tile.canvas.width/dpr,tile.canvas.height/dpr);
     }
+    // The same row and column numbers as the 2D grid, on the two sides that face the viewer.
+    const letter=(k,n)=>(L?.ar?{R:'ص',C:'ع',L:'ط'}:{R:'R',C:'C',L:'L'})[k]+n;
+    ctx.font='600 11px system-ui';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillStyle=p.ink;ctx.direction='ltr';ctx.strokeStyle=p.surface;ctx.lineWidth=3.5;ctx.lineJoin='round';
+    const used=[];
+    function write(text,x,y){
+      const size=ctx.measureText(text).width,u=Math.max(2,Math.min(width-size-2,x)),v=Math.max(7,Math.min(height-7,y));
+      // A number that does not fit next to its own row or column is left out, never moved to another.
+      if(Math.abs(v-y)>5||Math.abs(u-x)>10)return;
+      if(used.some(([a,b,c])=>Math.abs(v-b)<11&&u<a+c+3&&a<u+size+3))return;
+      used.push([u,v,size]);ctx.strokeText(text,u,v);ctx.fillText(text,u,v);
+    }
+    const foot=(low-1-base)*step,[mx,my]=point(w/2,d/2,foot);
+    function numbers(kind,n,at){
+      const [ax,ay]=at(0),[bx,by]=at(n-1),[ex,ey]=at((n-1)/2);
+      const every=[1,2,5,10,20,50,100,200].find(k=>n<2||Math.max(Math.abs(bx-ax)/27,Math.abs(by-ay)/13)/(n-1)*k>=1)||500;
+      // Push outward from the middle of the shelf, at right angles to this edge.
+      let nx=by-ay,ny=ax-bx;if(n<2||Math.hypot(nx,ny)<1){nx=ex-mx;ny=ey-my}
+      const size=Math.hypot(nx,ny)||1,out=(nx*(ex-mx)+ny*(ey-my)<0?-1:1)*13/size;
+      // The text grows away from the shelf, so the two numbers at the front corner stay apart.
+      const put=i=>{const [x,y]=at(i),text=letter(kind,i+1),wide=ctx.measureText(text).width,lean=nx*out;write(text,x+lean-wide*(lean<-3?.8:lean>3?.2:.5),y+ny*out)};
+      put(0);if(n>1)put(n-1);
+      for(let i=every-1;i<n-1;i+=every)if(i)put(i)
+    }
+    numbers('C',cols,i=>point((i+.5)*1.2,cs>=0?d:0,foot));
+    numbers('R',rows,i=>point(sn>=0?w:0,i+.5,foot));
+    if(state.separate&&!state.isolate)for(let z=start;z<end;z++){
+      const [top,bottom]=level(z);if(bottom-top<9||top>height-12||top<-4&&(z+1<low||z+1>high))continue;
+      ctx.fillText(letter('L',z+1),4,Math.max(8,top+7));
+    }
+    return {low,high,over:cam.over,hidden:state.separate||state.isolate?0:concealed(model,cs,sn)};
   }
   function mount(root,rows,cols,layers,positions,opened) {
     const model=snapshot(rows,cols,layers,positions,opened);
-    const state={isolate:0,separate:false,angle:32,tilt:32};
+    const state={isolate:0,separate:false,angle:32,tilt:32,pan:1};
     const icon=(flip=false)=>'<svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path '+(flip?'transform="translate(24 0) scale(-1 1)"':'')+' d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/></svg>';
     root.innerHTML='<div class="stackLayers" role="group" aria-label="'+T('Layers shown')+'"></div>'+
       '<p><span class="viewOnly">'+T('View only')+'</span> '+T('Drag to turn the shelf. To change packs, use the 2D grid.')+'</p>'+
-      '<div class="stackFrame"><canvas tabindex="0" role="img"></canvas></div>'+
+      '<div class="stackFrame"><canvas tabindex="0" role="img"></canvas></div><p class="stackNote" role="status"></p>'+
       '<div class="gapKey"><span>'+T('Full')+'</span><span>'+T('Missing')+'</span><span class="stackOpen"></span></div>'+
       '<div class="stackActions" dir="ltr"><button aria-label="'+T('Rotate left')+'">'+icon()+'</button><button></button><button aria-label="'+T('Rotate right')+'">'+icon(true)+'</button></div>';
     const canvas=root.querySelector('canvas'),picker=root.querySelector('.stackLayers');
@@ -135,7 +198,18 @@
     // Reuse the same buffers while dragging on memory-constrained phones.
     const buffers=Array.from({length:model.open.size?3:2},()=>document.createElement('canvas'));
     let frame=0,closed=false,drag=null;
-    const paint=()=>{frame=0;if(!closed)render(canvas,model,state,buffers)};
+    const note=root.querySelector('.stackNote'),size=T('Rows (R) {r}, columns (C) {c}, layers (L) {l}.',{r:rows,c:cols,l:layers});
+    let over=0;
+    const paint=()=>{
+      frame=0;if(closed)return;
+      const seen=render(canvas,model,state,buffers);if(!seen)return;
+      over=seen.over>12?seen.over:0;
+      canvas.classList.toggle('drags',!!over);
+      const text=seen.hidden?T('Hidden inside: {n}. Separate the layers to see.',{n:seen.hidden}):
+        over&&seen.high-seen.low+1<layers?seen.low===seen.high?T('Layer {a} of {n}. Drag up or down for the rest.',{a:seen.low,n:layers}):T('Layers {a} to {b} of {n}. Drag up or down for the rest.',{a:seen.low,b:seen.high,n:layers}):size;
+      if(note.textContent!==text)note.textContent=text;
+      note.classList.toggle('stackHidden',!!seen.hidden);
+    };
     const schedule=()=>{if(!frame&&!closed)frame=requestAnimationFrame(paint)};
     document.addEventListener('themechange',schedule);
     const scheme=typeof matchMedia==='function'?matchMedia('(prefers-color-scheme: dark)'):null;scheme?.addEventListener?.('change',schedule);
@@ -149,6 +223,7 @@
       const shown=[...model.open].filter(([id])=>!z||Math.floor(id/model.area)===z-1);
       openKey.hidden=!shown.length;
       openKey.textContent=T('{n} open, {m} left',{n:shown.length,m:shown.reduce((sum,[,n])=>sum+n,0)});
+      canvas.classList.toggle('apart',state.separate&&!z);
       split.textContent=T(layers===1?'Reset view':z?'Show all layers':state.separate?'Stack layers':'Separate layers');
       canvas.setAttribute('aria-label',(z?T('{x} in stock',{x:label(z)}):T(layers===1?'{r} rows, {c} columns, {l} layer. {m} missing.':'{r} rows, {c} columns, {l} layers. {m} missing.',{r:rows,c:cols,l:layers,m:model.empty.length-model.left.reduce((a,b)=>a+b,0)}))+(shown.length?' '+openKey.textContent+'.':'')+' '+T('Use arrow keys to rotate.'));
       schedule();
@@ -168,16 +243,19 @@
     split.onclick=()=>{
       if(layers===1){state.angle=32;state.tilt=32}
       else if(state.isolate)state.isolate=0;
-      else state.separate=!state.separate;
+      else{state.separate=!state.separate;state.pan=1}
       sync();
     };
     const rotate=(x,y=0)=>{
       state.angle=(state.angle+x)%360;
-      state.tilt=Math.max(14,Math.min(74,state.tilt+y));schedule();
+      // With more layers than fit, moving up and down goes through them instead of tilting.
+      if(over&&state.separate&&!state.isolate)state.pan=Math.max(-1,Math.min(1,state.pan+(y/.32)/(over/2)));
+      else state.tilt=Math.max(14,Math.min(74,state.tilt+y));
+      schedule();
     };
     back.onclick=()=>rotate(-45);next.onclick=()=>rotate(45);
     canvas.onkeydown=e=>{
-      const change={ArrowLeft:[-15],ArrowRight:[15],ArrowUp:[0,6],ArrowDown:[0,-6]}[e.key];
+      const change={ArrowLeft:[-15],ArrowRight:[15],ArrowUp:[0,over?24:6],ArrowDown:[0,over?-24:-6]}[e.key];
       if(change){e.preventDefault();rotate(...change)}
     };
     canvas.onpointerdown=e=>{
@@ -199,6 +277,6 @@
       root.replaceChildren();
     };
   }
-  if(typeof module!=='undefined'&&module.exports)module.exports={snapshot,layerCount,camera,render};
+  if(typeof module!=='undefined'&&module.exports)module.exports={snapshot,layerCount,camera,render,concealed};
   else window.PharmacyStack={mount};
 })();

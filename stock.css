@@ -177,7 +177,7 @@ body:has(#stockDialog[open]){overflow:hidden}
  #gapStack canvas{height:clamp(150px,33dvh,230px)}
 }
 @media(max-height:550px){
- #gapStack canvas{touch-action:pan-y pinch-zoom}
+ #gapStack canvas:not(.drags){touch-action:pan-y pinch-zoom}
 }
 @media(max-height:610px){
  #gapStack canvas{height:clamp(140px,calc(100dvh - 416px),190px)}
@@ -364,7 +364,9 @@ input.typeOver{background:var(--selected)!important}
 #gapGrid>span{background:var(--page)}
 #gapGrid .gapCell{background:var(--full);color:var(--full-ink);border:0;box-shadow:none;border-radius:8px}
 #gapGrid button[aria-pressed=true]{background:var(--missing);color:var(--missing-ink);border:1.5px dashed var(--missing-ink);box-shadow:none}
-#gapGrid button[aria-pressed=mixed]{background:var(--open);color:var(--open-ink);border:1px solid var(--open-ink)}
+/* Missing in some layers keeps the colour of missing. Yellow only ever means an opened pack. */
+#gapGrid button[aria-pressed=mixed]{background:color-mix(in srgb,var(--missing) 42%,var(--page));color:var(--text);border:1.5px solid var(--missing-ink);font-size:1rem;font-weight:650}
+#gapMixed:before{background:color-mix(in srgb,var(--missing) 42%,var(--page))!important;box-shadow:inset 0 0 0 1.5px var(--missing-ink)!important}
 #gapEditor .gapKey{color:var(--text-2)}
 .gapKey span:before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--full);margin-inline-end:6px;vertical-align:-1px}
 .gapKey span:nth-child(2){color:var(--text-2)}
@@ -382,6 +384,10 @@ input.typeOver{background:var(--selected)!important}
 #gapStack .stackFrame{background:var(--surface);border:1px solid var(--line)}
 #gapStack .stackActions button{border:1px solid var(--edge);color:var(--primary)}
 #gapStack .stackActions button:nth-child(2){background:var(--surface);border-color:var(--surface)}
+@media(min-height:611px){#gapStack canvas.apart{height:250px}}
+@media(min-height:701px){#gapStack canvas.apart{height:clamp(270px,calc(100dvh - 487px),460px)}}
+#gapStack .stackNote{margin:7px 2px 0;font-size:.9rem;color:var(--muted)}
+#gapStack .stackNote.stackHidden{color:var(--text);font-weight:600}
 #gapStack .viewOnly{display:inline-block;margin-inline-end:6px;padding:1px 8px;border-radius:6px;background:var(--surface);color:var(--text);font-size:.82rem;font-weight:600}
 /* Open-pack sheet */
 #packDialog{--t:var(--primary)}

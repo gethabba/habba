@@ -670,7 +670,7 @@ if(typeof document!=='undefined') (()=>{
       if(x&&y){
         const left=openByCell.get((y-1)*gridCols+x-1);
         b.classList.toggle('gapOpenCell',!!left);
-        b.textContent=left?(view?(left>9999?'…':left):count?'±':'•'):state==='true'?'×':count?'−':'';
+        b.textContent=left?(view?(left>9999?'…':left):count?'±':'•'):state==='true'?'×':count?'−'+count:'';
         b.setAttribute('aria-label',T('Row {y}, Column {x}',{y,x})+L.sep+(left?view?T('open, {n} left',{n:left}):T('contains open packs'):T(state==='true'?'missing':state==='mixed'?'missing in some layers':'full')));
       }
     });
@@ -876,7 +876,7 @@ if(typeof document!=='undefined') (()=>{
       const label=el('Packs'),sub=el('GapLabel');
       const mini=el('Mini');mini.replaceChildren();
       if(!errors.gaps&&capacity&&n.groups<=10n&&n.count<=12n&&n.layers<=3n){
-        for(let layer=0;layer<Number(n.layers);layer++){
+        for(let layer=Number(n.layers)-1;layer>=0;layer--){
           const face=document.createElement('span');face.style.setProperty('--columns',n.count.toString());
           const area=Number(n.groups*n.count);
           for(let j=0;j<area;j++){
@@ -896,7 +896,7 @@ if(typeof document!=='undefined') (()=>{
       if(errors.gaps){label.textContent=T('Shelf size changed. Reset gaps or restore {x}.',{x:L.ltr(values.shape.replaceAll('x',' × '))});sub.textContent=''}
       else if(errors.open){label.textContent=T('Pack size changed. Review the open packs and apply the map again.');sub.textContent=''}
       else if(!capacity){label.textContent=ask;sub.textContent=T('Fill in the shelf size first.')}
-      else if(oversized){label.textContent='= '+fmt(capacity)+' '+itemWord(capacity);sub.textContent=T('For missing packs, use + Add section to count smaller areas.')}
+      else if(oversized){label.textContent='= '+fmt(capacity)+' '+itemWord(capacity);sub.textContent=T('Too large for the map and 3D view. Use + Add section to count smaller areas.')}
       else{
         const full=capacity-n.gaps-n.open,fullWord=n.open?L.ar?itemWord(full)+' ممتلئة':'full '+itemWord(full):itemWord(full);
         // In Arabic the sum would end beside the wrong number, so the same facts are put in words.
