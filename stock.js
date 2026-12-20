@@ -159,13 +159,13 @@ const StockMath = (() => {
     values.otherLayout={groups,count,layers,positions,shape,mapView,open,openSize,openDrafts};
     Object.assign(values,next);
   }
-  // Units left in one open pack, counted by blister strip. Only intact units count:
-  // groups of full strips (each group has its own strip size) plus individual units
-  // from broken strips. Returns an integer or null when a field is not a whole number.
+  // Units left in one open pack, counted by full blister strips. Strips are never split,
+  // and each group has its own strip size. Returns an integer, or null when a field is
+  // not a whole number.
   // The result replaces the direct entry; the two methods are never added together.
-  function stripTotal({groups=[],loose=''}={}){
+  function stripTotal({groups=[]}={}){
     const whole=s=>{const t=digits(s).trim();return !t?0:/^[0-9]{1,9}$/.test(t)?Number(t):null};
-    let sum=whole(loose);if(sum===null)return null;
+    let sum=0;
     for(const g of groups){
       const strips=whole(g.strips),per=whole(g.per);
       if(strips===null||per===null)return null;
@@ -448,6 +448,7 @@ if(typeof document!=='undefined') (()=>{
   function setOpen(id,y,x){
     const size=openLimit,many=L.ar?L.the(kind):unitName(2n),one=L.ar?L.the(kind):unitName(1n),strips=stripKinds.includes(kind);
     const saved=info.get(id),current=opened.get(id);
+    // An older entry that also had single units no longer adds up here, so it opens by unit with the same number.
     const usable=saved&&saved.unit===kind&&saved.shape===shapeKey()&&saved.method==='strip'&&StockMath.stripTotal(saved)===current;
     let method=usable||(strips&&current===undefined)?'strip':'direct';
     if(!strips)method='direct';
@@ -465,7 +466,7 @@ if(typeof document!=='undefined') (()=>{
       '<div class="packMethod" role="group" aria-labelledby="packAsk"'+(strips?'':' hidden')+'><button type="button" data-method="strip">'+T('By strip')+'</button><button type="button" data-method="direct">'+T('By {unit}',{unit:one})+'</button></div>'+
       '<div id="packStrip">'+group(0,g0)+group(1,g1)+
       '<button type="button" class="packAdd" id="packAddGroup"'+(g1?' hidden':'')+'><span aria-hidden="true">+</span> '+T('Strips of a different size')+'</button>'+
-      stepper('packLoose',T('{unit} from broken strips',{unit:named()}),usable?saved.loose:'',T('Intact {unit} only',{unit:many}))+'</div>'+
+      '</div>'+
       '<div id="packDirect">'+stepper('packLeft',T('{unit} left',{unit:named()}),current??'')+
       '<div class="packChips packFractions" role="group" aria-label="'+T('Part of a full pack')+'"></div></div>'+
       '<div class="packFoot"><div class="packSum" role="status" aria-live="polite"><strong id="packFormula"></strong><span id="packOf"></span><small id="packNext"></small></div>'+
@@ -480,11 +481,10 @@ if(typeof document!=='undefined') (()=>{
     const now=sectionTotal(draft,opened);
     function read(){
       const groups=[0,1].filter(i=>!q('[data-group="'+i+'"]').hidden).map(i=>({strips:q('#packStrips'+i).value,per:q('#packPer'+i).value}));
-      const loose=q('#packLoose').value;
-      const blank=method==='strip'?groups.every(g=>!g.strips.trim())&&!loose.trim():!q('#packLeft').value.trim();
+      const blank=method==='strip'?groups.every(g=>!g.strips.trim()):!q('#packLeft').value.trim();
       const raw=StockMath.digits(q('#packLeft').value).trim();
-      const left=method==='strip'?StockMath.stripTotal({groups,loose}):/^[0-9]{1,9}$/.test(raw)?Number(raw):raw?null:0;
-      return {groups,loose,left,blank};
+      const left=method==='strip'?StockMath.stripTotal({groups}):/^[0-9]{1,9}$/.test(raw)?Number(raw):raw?null:0;
+      return {groups,left,blank};
     }
     function render(){
       for(const b of box.querySelectorAll('[data-method]'))b.setAttribute('aria-pressed',String(b.dataset.method===method));
@@ -494,14 +494,13 @@ if(typeof document!=='undefined') (()=>{
         const per=StockMath.digits(q('#packPer'+i).value).trim();
         for(const c of q('[data-group="'+i+'"]').querySelectorAll('[data-per]'))c.setAttribute('aria-pressed',String(c.dataset.per===per));
       }
-      const {groups,loose,left,blank}=read();
+      const {groups,left,blank}=read();
       for(const c of box.querySelectorAll('[data-left]'))c.setAttribute('aria-pressed',String(method==='direct'&&+c.dataset.left===left));
       const state=blank?'blank':StockMath.openState(left,size);
       let formula='';
       if(left!==null&&!blank){
         if(method==='strip'){
           const parts=groups.filter(g=>Number(StockMath.digits(g.strips)||0)).map(g=>fmt(+StockMath.digits(g.strips))+' × '+fmt(+StockMath.digits(g.per)));
-          if(Number(StockMath.digits(loose)||0))parts.push(fmt(+StockMath.digits(loose)));
           formula=(parts.length>1||parts[0]?.includes('×')?parts.join(' + ')+' = ':'')+fmt(left);
         }else formula=fmt(left);
       }
@@ -533,8 +532,8 @@ if(typeof document!=='undefined') (()=>{
       else if(left){
         opened.set(id,left);
         if(method==='strip'){
-          const {groups,loose}=read();
-          info.set(id,{unit:kind,shape:shapeKey(),method,groups,loose});
+          const {groups}=read();
+          info.set(id,{unit:kind,shape:shapeKey(),method,groups});
           const per=StockMath.digits(groups[0]?.per||'').trim();if(per)lastStrip=per;
         }
       }
@@ -639,7 +638,7 @@ if(typeof document!=='undefined') (()=>{
     ge('Open').setAttribute('aria-pressed',String(opening));
     ge('Missing').setAttribute('aria-pressed',String(!opening));
     ge('Help').textContent=bad?T('Check open packs against the new pack size or restore all layers.'):
-      opening?T('Tap the opened pack and count what is left in it, by strip or one by one. It replaces that full pack; do not also count it as extra stock.'):
+      opening?T('Tap the opened pack and enter the full strips left, or the number left if it has no strips. It replaces that full pack; do not also count it as extra stock.'):
       ge('Help').dataset.default+(single()?'':!eligible?' '+T('Enter a pack size above 1 to mark open packs.'):!view?' '+T('Choose a single layer to edit open packs.'):'');
     const openByCell=new Map();
     for(const [i,left] of opened)if(!view||Math.floor(i/(gridCols*gridRows))+1===view)openByCell.set(i%(gridCols*gridRows),left);
