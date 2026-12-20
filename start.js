@@ -5,7 +5,8 @@
   const go=()=>location.replace('ledger.html#stock');
   if(!asked&&(W.installed()||used)){go();return}
   document.body.hidden=false;
-  $(W.system==='iphone'?'onIphone':'onAndroid').hidden=W.system==='computer';
+  $({iphone:'onIphone',android:'onAndroid'}[W.system]||'onComputer').hidden=false;
+  for(const b of document.querySelectorAll('[data-howto]'))b.onclick=()=>HabbaHowto.open(W.system);
   $('moveNote').hidden=!(used&&W.system==='iphone');
   $('webPrivacy').onclick=()=>PharmacyPrivacy.open();
   for(const b of document.querySelectorAll('[data-lang-choice]')){
