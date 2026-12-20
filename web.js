@@ -97,11 +97,17 @@ const HabbaWeb=(()=>{
       say(T('Your entries are only in this browser. Back them up.'),{acts:[[T('Back up'),()=>{bar?.remove();backup()}],[T('Later'),()=>{put('later',Date.now()+3*day);bar?.remove()}]]});
     }catch{say(T('This browser does not allow Habba to save. Leave private browsing, or use another browser.'),{error:true})}
   }
+  // A browser on iPhone and its Home Screen copy keep separate entries, so say it before anyone moves.
+  async function howto(){
+    let some=false;if(system==='iphone'&&!installed())try{some=(await StockStore.list()).data.rows.length>0}catch{}
+    HabbaHowto.open(system,some);
+  }
   function menu(){
     const item=(text,i,work)=>{const b=$('button',{type:'button',className:'webLine'});b.innerHTML=icon(i);b.append(T(text));b.onclick=()=>{document.getElementById('moreMenu').open=false;work()};return b};
     const before=document.getElementById('csv');
     before.before(item('Back up','i-export',backup),item('Restore a backup','i-in',restore));
-    if(!installed()&&phone)before.before(item('Add to Home Screen','i-plus',()=>location.assign('index.html?install')));
+    if(!installed()&&phone)before.before(item('Add to Home Screen','i-plus',howto));
+    HabbaHowto.logo(document.querySelector('.pageHead .brand'),howto);
   }
   PharmacyPrivacy.sections.unshift(['This website',['The website keeps your entries in your own browser, on your own device. They are not sent to the developer or to the website.','A backup file holds all your entries. You choose where it goes, and the privacy rules of that app or service then apply.','Your browser can delete the entries of a website, for example when you clear its data or do not open it for a long time.','The company that hosts the website can see technical details of a visit, such as your internet address, as with any website.','What this policy says about Android, iPhone and deleting the app describes the phone app.']]);
   if(document.getElementById('ledgerMain')){

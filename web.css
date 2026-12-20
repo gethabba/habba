@@ -41,3 +41,6 @@
 .hoHome span{display:grid;justify-items:center;gap:6px;padding:8px;margin:-8px;border-radius:18px}.hoHome img{width:56px;height:56px;border-radius:14px}.hoHome .round img{border-radius:50%}.hoHome img{box-shadow:0 1px 5px rgba(6,20,40,.28)}.hoArt[dir=rtl] .hoBack{transform:scaleX(-1)}.hoHome small{color:var(--text);font-weight:600}
 .hoArt .hit{outline:3px solid var(--focus);outline-offset:2px}
 @media(max-height:640px){.hoArt{min-height:0;gap:8px;padding:12px}.hoKind{margin-top:8px}.hoHome{gap:12px}.hoHome i,.hoHome img{width:44px;height:44px}}
+#howto{height:var(--sheet);max-height:var(--sheet);width:100%;max-width:560px}#howto[open]{display:flex;flex-direction:column}
+.howtoLogo{display:grid;place-items:center;min-width:44px;min-height:44px;padding:0;background:none;border:0;border-radius:24px;cursor:pointer}
+@media print{#howto{display:none!important}}

@@ -6,7 +6,8 @@
   if(!asked&&(W.installed()||used)){go();return}
   document.body.hidden=false;
   $({iphone:'onIphone',android:'onAndroid'}[W.system]||'onComputer').hidden=false;
-  for(const b of document.querySelectorAll('[data-howto]'))b.onclick=()=>HabbaHowto.open(W.system);
+  for(const b of document.querySelectorAll('[data-howto]'))b.onclick=()=>HabbaHowto.open(W.system,W.system==='iphone'&&!!used);
+  HabbaHowto.logo(document.querySelector('.frontLogo'),()=>HabbaHowto.open(W.system,W.system==='iphone'&&!!used));
   $('moveNote').hidden=!(used&&W.system==='iphone');
   $('webPrivacy').onclick=()=>PharmacyPrivacy.open();
   for(const b of document.querySelectorAll('[data-lang-choice]')){
