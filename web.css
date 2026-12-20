@@ -39,6 +39,7 @@
 .hoSwitch{margin-inline-start:auto;width:50px;height:30px;border-radius:15px;background:var(--primary);position:relative}.hoSwitch::after{content:"";position:absolute;inset-block:3px;inset-inline-end:3px;width:24px;border-radius:50%;background:var(--page)}
 .hoHome{display:grid;grid-template-columns:repeat(3,1fr);gap:22px 12px;justify-items:center}.hoHome i{width:56px;height:56px;border-radius:14px;background:var(--line)}
 .hoHome span{display:grid;justify-items:center;gap:6px;padding:8px;margin:-8px;border-radius:18px}.hoHome img{width:56px;height:56px;border-radius:14px}.hoHome .round img{border-radius:50%}.hoHome img{box-shadow:0 1px 5px rgba(6,20,40,.28)}.hoArt[dir=rtl] .hoBack{transform:scaleX(-1)}.hoHome small{color:var(--text);font-weight:600}
+.hoTools{justify-content:space-between;padding:4px 10px}.hoTools b{width:40px;height:40px}.hoNext{transform:scaleX(-1);opacity:.4}.hoArt[dir=rtl] .hoNext{transform:none}.hoChrome{gap:9px}.hoChrome svg.i{flex:none}.hoMenu{width:78%}
 .hoArt .hit{outline:3px solid var(--focus);outline-offset:2px}
 @media(max-height:640px){.hoArt{min-height:0;gap:8px;padding:12px}.hoKind{margin-top:8px}.hoHome{gap:12px}.hoHome i,.hoHome img{width:44px;height:44px}}
 #howto{height:var(--sheet);max-height:var(--sheet);width:100%;max-width:560px}#howto[open]{display:flex;flex-direction:column}

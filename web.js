@@ -111,6 +111,8 @@ const HabbaWeb=(()=>{
   }
   PharmacyPrivacy.sections.unshift(['This website',['The website keeps your entries in your own browser, on your own device. They are not sent to the developer or to the website.','A backup file holds all your entries. You choose where it goes, and the privacy rules of that app or service then apply.','Your browser can delete the entries of a website, for example when you clear its data or do not open it for a long time.','The company that hosts the website can see technical details of a visit, such as your internet address, as with any website.','What this policy says about Android, iPhone and deleting the app describes the phone app.']]);
   if(document.getElementById('ledgerMain')){
+    // The Home Screen copy never sees the start page's button, so it asks here to keep the entries when space is low.
+    if(installed())navigator.storage?.persist?.().catch(()=>{});
     menu();
     const drawn=new Promise(done=>document.addEventListener('DOMContentLoaded',done,{once:true}));
     offline(performance.now()<4000).then(()=>drawn).then(()=>StockSession.ready).catch(()=>{}).then(remind);

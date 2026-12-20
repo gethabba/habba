@@ -23,6 +23,7 @@ const HabbaBackup=(()=>{
     const whole=n=>Number.isSafeInteger(n),count=n=>whole(n)&&n>=0;
     const words=(s,max)=>typeof s==='string'&&s.length<=max&&!/[\x00-\x1f]/.test(s);
     const when=s=>typeof s==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(s)&&!isNaN(Date.parse(s));
+    const date=s=>/^\d{4}-\d\d-\d\d$/.test(s)&&!isNaN(Date.parse(s))&&new Date(s).toISOString().startsWith(s);
     const uuid=s=>typeof s==='string'&&/^[0-9a-f-]{36}$/i.test(s);
     for(const t of Object.keys(tables))if(!Array.isArray(d[t])||d[t].some(r=>!r||typeof r!=='object'||tables[t][0].some(c=>!(c in r))))bad();
     if(!when(d.made))bad();
@@ -31,7 +32,7 @@ const HabbaBackup=(()=>{
       const max={item:1000,name:140,strength:80,form:80,batch:60,ref:100,note:3300,actor:80};
       if(!whole(r.seq)||r.seq<=seq||!uuid(r.token)||tokens.has(r.token)||!units.includes(r.unit)||!when(r.stamp))bad();
       for(const [k,n] of Object.entries(max))if(!words(r[k],n))bad();
-      if(!r.item||!r.name.trim()||!['receipt','opening','count','issue','reversal'].includes(r.kind)||r.expiry!==''&&!/^\d{4}-\d\d-\d\d$/.test(r.expiry))bad();
+      if(!r.item||!r.name.trim()||!['receipt','opening','count','issue','reversal'].includes(r.kind)||r.expiry!==''&&!date(r.expiry))bad();
       const card=cards.get(r.item)||{seq:0,balance:0};
       if(!count(r.quantity)||!whole(r.delta)||!count(r.balance)||r.prior!==card.seq||r.balance!==card.balance+r.delta)bad();
       const first=r.reversed===null?null:rows.get(r.reversed);

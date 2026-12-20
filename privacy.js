@@ -1,7 +1,7 @@
 /* Privacy policy. The same text is shown in the app and on the web page that
    scripts/store-page.mjs writes, so the two can never disagree. */
 const PharmacyPrivacy=(()=>{
-  const L=PharmacyLang,T=L.T,facts={email:'abdulrahmansadoun@hotmail.com',date:'2026-12-20'};
+  const L=PharmacyLang,T=L.T,facts={email:'habbaapp@gmail.com',date:'2026-12-20'};
   const summary='Habba does not collect, send or sell any information. The developer cannot see what you enter.';
   const sections=[
     ['What Habba keeps on your phone',['Names of medicines and items, strengths and forms, amounts, batch numbers, expiry dates, references, notes, stock limits, paper marks and unfinished counts.','Your choice of language and appearance, and the pack sizes you used last.']],
