@@ -756,7 +756,7 @@ if(typeof document!=='undefined') (()=>{
     panel.classList.toggle('scSetting',setup);
     const ico=n=>'<svg class="i" aria-hidden="true"><use href="#i-'+n+'"/></svg>';
     panel.innerHTML='<div class="scHead"><button id="scBack" aria-label="'+T('Back to the count')+'">'+ico('chev-l')+'</button><h2 id="scTitle">'+T(setup?'What are you counting?':'Count stock')+'</h2>'+
-      '<details class="menu" id="scMore"><summary class="iconBtn" aria-label="'+T('More options')+'">'+ico('more')+'</summary><div class="menuList"><button id="scReset">'+ico('refresh')+T('Start over')+'</button><button id="scRemoveMenu" class="dangerItem" hidden>'+ico('trash')+'<span></span></button></div></details>'+
+      '<button id="scSums" data-calc aria-label="'+T('Calculator')+'">'+ico('calc')+'</button><details class="menu" id="scMore"><summary class="iconBtn" aria-label="'+T('More options')+'">'+ico('more')+'</summary><div class="menuList"><button id="scReset">'+ico('refresh')+T('Start over')+'</button><button id="scRemoveMenu" class="dangerItem" hidden>'+ico('trash')+'<span></span></button></div></details>'+
       '<button id="scHelp" aria-label="'+T('Help')+'">'+ico('help')+'</button><button id="scClose" aria-label="'+T('Close')+'">'+ico('x')+'</button></div>'+
       '<div class="scBody"><p role="alert" id="scSaveWarning" hidden>'+T('Draft unavailable. Keep this page open.')+'</p>'+
       // What is being counted: folded into one row, opened only when it is needed.

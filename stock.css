@@ -429,7 +429,7 @@ input.typeOver{background:var(--selected)!important}
 #stockDialog .menuList button.dangerItem{color:var(--negative)}
 #stockDialog #scBack{display:none}
 #stockDialog.scSetting #scBack{display:grid;margin-inline-start:-10px}
-#stockDialog.scSetting :is(#scMore,#scHelp,#scClose){display:none}
+#stockDialog.scSetting :is(#scSums,#scMore,#scHelp,#scClose){display:none}
 #stockDialog.scSetting:not(.scTyping) .scResult{display:none}
 #stockDialog.scSetting.scTyping .scTotal{visibility:hidden}
 #stockDialog.scSetting .scBody{padding-bottom:max(18px,env(safe-area-inset-bottom))}
