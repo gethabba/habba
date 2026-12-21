@@ -300,3 +300,6 @@ body{background:var(--page)}
 .bigText .pageHead h1{font-size:1.3rem}
 
 #editor .phoneOnly{margin:0;padding:10px 22px 0;font-size:.85rem;color:var(--text-2);text-align:center}
+.bookLinks{display:flex;flex-wrap:wrap;gap:0 18px;margin:2px 0 0;margin-inline-start:-4px}
+.bookLinks .textBtn{min-height:44px;font-size:.9rem}
+@media print{.bookLinks{display:none}}

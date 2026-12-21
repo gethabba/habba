@@ -82,10 +82,16 @@ const PharmacyGuide=(()=>{
       guide=document.createElement('dialog');guide.id='guide';guide.setAttribute('aria-labelledby','guideTitle');
       guide.innerHTML='<div class="editHead"><h2 id="guideTitle" tabindex="-1">'+T('User guide')+'</h2><button type="button" class="iconBtn" id="guideClose" aria-label="'+T('Close')+'">'+icon('i-x')+'</button></div><div class="guideBody">'+
         topics.map(([id,i,title,lines])=>'<details name="guide" data-topic="'+id+'"><summary>'+icon(i)+'<span>'+T(title)+'</span>'+icon('i-chev-d')+'</summary><ul>'+lines.map(s=>'<li>'+say(s)+'</li>').join('')+'</ul></details>').join('')+
-        '<button type="button" class="outline" id="guideTour">'+T('Show the tutorial')+'</button></div>';
+        '<button type="button" class="outline" id="guideTour">'+T('Show the tutorial')+'</button>'+
+        '<section class="guideLegal" aria-labelledby="guideLegalTitle"><h3 id="guideLegalTitle">'+T('Terms and privacy')+'</h3>'+
+        '<button type="button" class="outline" id="guideTerms">'+icon('i-page')+T('Terms and conditions')+'</button>'+
+        '<button type="button" class="outline" id="guidePrivacy">'+icon('i-lock')+T('Privacy policy')+'</button></section></div>';
       document.body.append(guide);
       guide.querySelector('#guideClose').onclick=()=>guide.close();
       guide.querySelector('#guideTour').onclick=()=>{guide.close();showTour()};
+      // Open over the guide: closing them comes back here.
+      guide.querySelector('#guideTerms').onclick=()=>PharmacyTerms.open();
+      guide.querySelector('#guidePrivacy').onclick=()=>PharmacyPrivacy.open();
     }
     if(guide.open)return;
     for(const d of guide.querySelectorAll('details'))d.open=d.dataset.topic===topic;

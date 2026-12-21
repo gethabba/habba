@@ -72,3 +72,6 @@
 #termsSure input:checked::after{content:'';display:block;width:7px;height:13px;margin:1px auto 0;border:solid var(--on-primary);border-width:0 3px 3px 0;transform:rotate(45deg)}
 #termsAccept{width:100%}
 .termsScope{color:var(--text);font-weight:600}
+.guideLegal{margin-top:28px;padding-top:18px;border-top:1px solid var(--line);display:grid;gap:10px}
+.guideLegal h3{margin:0 0 2px;font-size:1rem}
+.guideLegal .outline{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:50px}

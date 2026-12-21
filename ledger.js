@@ -313,6 +313,8 @@ $('cards').onclick=()=>switchTo(false);$('historyBtn').onclick=()=>switchTo(true
 $('match').oninput=$('filter').onchange=()=>{shown=part;render()};
 $('openPrivacy').onclick=()=>{$('moreMenu').open=false;PharmacyPrivacy.open()};
 $('openTerms').onclick=()=>{$('moreMenu').open=false;PharmacyTerms.open()};
+$('footTerms').onclick=()=>PharmacyTerms.open();
+$('footPrivacy').onclick=()=>PharmacyPrivacy.open();
 $('openGuide').onclick=()=>{$('moreMenu').open=false;PharmacyGuide.open()};
 $('refresh').onclick=()=>{$('moreMenu').open=false;start()};
 function showTheme(){for(const b of document.querySelectorAll('[data-theme-choice]'))b.setAttribute('aria-pressed',String(b.dataset.themeChoice===PharmacyTheme.choice))}
