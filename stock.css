@@ -599,3 +599,13 @@ input.typeOver{background:var(--selected)!important}
 #stockDialog .scAddLevel select{min-height:44px;border:1px dashed var(--edge);background:none;color:var(--primary);font-weight:600;font-size:.95rem;text-align:center;text-align-last:center;padding-inline:36px 36px}
 #stockDialog .scAddLevel svg.i:last-child{inset-inline-start:12px;inset-inline-end:auto;width:18px;height:18px;color:var(--primary)}
 #stockDialog .scMoreTerms #scExpand{min-height:44px;border:1px dashed var(--edge);border-radius:12px;width:100%;margin:0;padding:0 12px}
+/* Before the sum: two plain questions, one after the other */
+#stockDialog .scAsk{display:grid;gap:14px;margin:12px 0 6px}
+#stockDialog .scStep{display:grid;grid-template-columns:28px minmax(0,1fr);gap:8px 10px;align-items:center}
+#stockDialog .scStep>.scSelect{grid-column:1/-1}
+#stockDialog .scStep label{font-size:1.02rem;font-weight:650}
+#stockDialog .scNum{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--selected);color:var(--primary);font-weight:700;font-size:.9rem}
+#stockDialog .scAsk select:invalid,#stockDialog .scAsk select:has(option[value=""]:checked){color:var(--text-2);font-weight:500}
+/* Quieter extras */
+#stockDialog #scAdd{border:0;min-height:44px;margin:4px 0 8px;font-size:.95rem}
+#stockDialog #scProduct small:empty{display:none}

@@ -270,13 +270,15 @@ if(typeof document!=='undefined') (()=>{
     ['vial','Vials'],['ampoule','Ampoules'],['sachet','Sachets'],['bottle','Bottles'],['inhaler','Inhalers'],['unit','Other medicine'],['own','Own item']];
   const icons={tablet:'tablet',capsule:'capsule',pen:'pen',tube:'tube',drops:'drop',patch:'patch',piece:'box',box:'box'};
   const own=()=>U.own(kind);
-  const choice=()=>kind==='tablet'&&caplet?'caplet':own()?'own':kind;
-  const kindIcon=()=>kind==='tablet'&&caplet?'caplet':icons[kind]||'other';
+  const choice=()=>!kindSet?'':kind==='tablet'&&caplet?'caplet':own()?'own':kind;
+  const kindIcon=()=>!kindSet?'count':kind==='tablet'&&caplet?'caplet':icons[kind]||'other';
   // The packing menu. Single items (tubes, bottles) have no units inside, so their carton holds them directly.
   const layout=()=>byRow?'rows':flat?'boxes':'cartons';
   const fmt=n=>n.toLocaleString('en-US');
   const fresh=()=>({count:'',size:'',groups:'1',layers:'1',extra:'',loose:'',shape:'',positions:new Set()});
   let kind='tablet',caplet=false,values=fresh(),medicine=null,expanded=false,copyText='',timer;
+  // Nothing is chosen for the person: what is counted and how it is packed both start empty.
+  let kindSet=false,layoutSet=false;
   let latestNote='',byRow=false,flat=false,medName='',medStrength='',latest=null;
   const catalog=typeof meds!=='undefined'?meds:data;
   const U=PharmacyUnits,S=StockSession;
@@ -294,7 +296,7 @@ if(typeof document!=='undefined') (()=>{
       if(S.read('draft')?.draftId===draftId)S.reset();
       return;
     }
-    storageOK=S.write('draft',{draftId,started,baseline,needsCheck,priorProduct,stamp:Date.now(),kind,caplet,sections,currentSection,expanded,variant,medName,medStrength,originalName,medicineId:medicine?.id,
+    storageOK=S.write('draft',{draftId,started,baseline,needsCheck,priorProduct,stamp:Date.now(),kind,kindSet,layoutSet,caplet,sections,currentSection,expanded,variant,medName,medStrength,originalName,medicineId:medicine?.id,
       grid:gaps.open?{empty:draft,opened,view,info}:null});
     if(el('SaveWarning'))el('SaveWarning').hidden=storageOK;
   }
@@ -314,6 +316,7 @@ if(typeof document!=='undefined') (()=>{
   function restore(s){
     ({draftId,started,baseline,needsCheck,priorProduct,kind,sections,currentSection,expanded,variant,medName,medStrength,originalName}=s);caplet=kind==='tablet'&&!!s.caplet;
     medicine=catalog.find(d=>d.id===s.medicineId)||null;
+    kindSet=s.kindSet??true;layoutSet=s.layoutSet??true;
     // A draft from before the packing menu kept one other layout instead of one per layout.
     for(const s of sections)if(s.values.otherLayout){s.values.layouts={[s.byRow?'cartons':'rows']:s.values.otherLayout};delete s.values.otherLayout}
     ({values,byRow}=sections[currentSection]);flat=!byRow&&!!sections[currentSection].flat;
@@ -378,7 +381,7 @@ if(typeof document!=='undefined') (()=>{
   function renderList(){
     const many=sections.length>1;
     el('Place').hidden=!many;
-    el('Add').hidden=sections.length>=12;el('Add').disabled=totalFor(sections[currentSection])===undefined;
+    el('Add').hidden=sections.length>=12||!chosen2();el('Add').disabled=totalFor(sections[currentSection])===undefined;
     el('RemoveMenu').hidden=!many;el('RemoveMenu').lastChild.textContent=T('Remove section {n}',{n:currentSection+1});
     if(!many)return;
     const total=totalFor(sections[currentSection]);
@@ -757,9 +760,22 @@ if(typeof document!=='undefined') (()=>{
   // the stock is packed (a menu), the last line what is counted (a menu). + Add level adds a level.
   const ico=n=>'<svg class="i" aria-hidden="true"><use href="#i-'+n+'"/></svg>';
   const menu=(id,label,options,value)=>'<span class="scSelect"><select id="sc'+id+'" aria-label="'+label+'">'+
-    options.map(([v,t])=>'<option value="'+v+'"'+(v===value?' selected':'')+'>'+t+'</option>').join('')+'</select>'+ico('chev-d')+'</span>';
+    (value?'':'<option value="" selected disabled>'+T('Choose…')+'</option>')+options.map(([v,t])=>'<option value="'+v+'"'+(v===value?' selected':'')+'>'+t+'</option>').join('')+'</select>'+ico('chev-d')+'</span>';
   const unitMenu=()=>menu('Unit',T('What are you counting?'),[...kinds.filter(([k])=>k!=='own'),['piece','Pieces (own item)'],['box','Boxes (own item)']].map(([k,t])=>[k,T(t)]),choice()==='own'?kind:choice());
   const layoutMenu=()=>menu('Layout',T('How is it packed?'),[['cartons',T('Cartons')],['boxes',single()?named():T('Boxes')],['rows',T('Rows')]],layout());
+  // The same choice in full words, asked before the sum is shown.
+  const layoutAsk=()=>{
+    const u=named(false),S=single();
+    return menu('Layout',T('How is it packed?'),[
+      ['cartons',S?T('Cartons × {unit}',{unit:u}):T('Cartons × boxes × {unit}',{unit:u})],
+      ['boxes',S?T('{unit} only, counted one by one',{unit:named()}):T('Boxes × {unit}',{unit:u})],
+      ['rows',T('Shelf: rows × columns')]],'');
+  };
+  const chosen2=()=>kindSet&&layoutSet;
+  function asking(){
+    return '<div class="scAsk"><div class="scStep"><span class="scNum">1</span><label for="scUnit">'+T('What are you counting?')+'</label>'+unitMenu()+'</div>'+
+      (kindSet?'<div class="scStep"><span class="scNum">2</span><label for="scLayout">'+T('How is it packed?')+'</label>'+layoutAsk()+'</div>':'')+'</div>';
+  }
   const layered=()=>byRow&&(values.showLayers||!/^0*1?$/.test(StockMath.digits(values.layers).trim()));
   function additions(){
     const things=single()?named(false):L.ar?'العلب':'boxes';
@@ -808,14 +824,14 @@ if(typeof document!=='undefined') (()=>{
       // What is being counted: folded into one row, opened only when it is needed.
       '<div id="scSetup"'+(setup?'':' hidden')+'><div class="scIdentification"><label>'+T(own()?'Item name':'Medicine')+'<span class="scNameField"><input id="scName" type="text" dir="auto" list="scNames" maxlength="140" placeholder="'+T(own()?'e.g. Gloves':'Name or brand')+'" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false"><span id="scNameText" aria-hidden="true" dir="auto"></span></span></label><label>'+T(own()?'Size (optional)':'Strength')+'<input id="scStrength" type="text" maxlength="80" list="scStrengths" placeholder="'+T(own()?'e.g. Large':'e.g. 10/160 mg')+'" dir="auto" autocomplete="off" autocorrect="off" autocapitalize="'+(own()?'words':'off')+'" spellcheck="false"></label></div><datalist id="scNames"></datalist><datalist id="scStrengths"></datalist>'+
       '<div id="scVariantArea" hidden><label for="scVariant">'+T('Select product')+'</label><select id="scVariant"></select></div><div id="scChoices"></div>'+
-      '<div class="scKindPick"><label for="scKind">'+T('What are you counting?')+'</label><span class="scSelect">'+ico(kindIcon())+'<select id="scKind">'+
+      '<div class="scKindPick"><label for="scKind">'+T('What are you counting?')+'</label><span class="scSelect">'+ico(kindIcon())+'<select id="scKind">'+(kindSet?'':'<option value="" selected disabled>'+T('Choose…')+'</option>')+
         kinds.map(([k,name])=>'<option value="'+k+'"'+(k===choice()?' selected':'')+'>'+T(name)+'</option>').join('')+'</select>'+ico('chev-d')+'</span></div>'+
       (own()?'<div id="scMine" role="group" aria-label="'+T('Your items')+'" hidden></div><div id="scOwn"><span id="scOwnAsk">'+T('Count in')+'</span><div class="scGrouping" role="group" aria-labelledby="scOwnAsk">'+['piece','box'].map(k=>'<button id="scOther'+k+'" data-other="'+k+'" aria-pressed="'+(k===kind)+'">'+T(units[k][0])+'</button>').join('')+'</div></div>':'')+
-      '<p class="scHint">'+hint()+'</p><button id="scBegin">'+T(hasWork()?'Done':'Start counting')+'</button></div>'+
+      (kindSet?'<p class="scHint">'+hint()+'</p>':'')+'<button id="scBegin">'+T(hasWork()?'Done':'Start counting')+'</button></div>'+
       '<div id="scCounting"'+(setup?' hidden':'')+'>'+
       '<button id="scProduct"><span class="scTile">'+ico(kindIcon())+'</span><span class="scWhat"><b></b><small></small></span><span class="scChange"></span></button>'+
       '<div id="scPlace" hidden><button id="scPrev" aria-label="'+T('Previous section')+'">'+ico('chev-l')+'</button><button id="scPick" aria-haspopup="dialog"><span><small id="scPlaceName"></small><b id="scPlaceSum"></b></span>'+ico('chev-d')+'</button><button id="scAfter" aria-label="'+T('Next section')+'">'+ico('chev-r')+'</button></div>'+
-      '<div class="scCard">'+terms()+'</div>'+
+      (chosen2()?'<div class="scCard">'+terms()+'</div>':asking())+
       '<button id="scAdd">'+ico('plus')+T('Add section')+'</button></div></div>'+
       '<div class="scResult"><div role="status" aria-live="polite" aria-atomic="true"><div class="scTotal"><span>'+T('Total')+'</span> <strong id="scNumber"></strong></div><div id="scFormula" dir="ltr"></div><div id="scMessage"></div></div>'+
       '<div id="scAgain" hidden><span>'+T('Copied')+'.</span><button data-again>'+T('New count')+'</button></div>'+
@@ -850,7 +866,7 @@ if(typeof document!=='undefined') (()=>{
     variants();
     function selectKind(){
       const v=chosen();
-      if(v&&v.kind!==kind&&!hasWork()){change(v.kind,'Name')}
+      if(v&&!hasWork()&&(v.kind!==kind||!kindSet)){kindSet=true;if(v.kind===kind)draw('Name');else change(v.kind,'Name')}
       else update();
     }
     nameInput.oninput=()=>{
@@ -877,8 +893,9 @@ if(typeof document!=='undefined') (()=>{
     };
     el('Strength').oninput=()=>{medStrength=el('Strength').value;variants();update()};
     const pickKind=k=>{
+      if(!kindSet){kindSet=true;const was=kind,cap=caplet;if((k===kind&&k!=='tablet')||(k==='tablet'&&was==='tablet'&&!cap)||(k==='caplet'&&was==='tablet'&&cap)){draw(setup?'Kind':'Layout');keep();return}}
       if(k==='tablet'||k==='caplet'){const was=caplet;caplet=k==='caplet';if(kind!=='tablet')change('tablet',setup?'Kind':'Unit');else if(was!==caplet){trackProduct();draw(setup?'Kind':'Unit')}keep();return}
-      change(k==='own'?own()?kind:'piece':k,setup?'Kind':'Unit');
+      change(k==='own'?own()?kind:'piece':k,setup?'Kind':layoutSet?'Unit':'Layout');
     };
     el('Kind').onchange=()=>pickKind(el('Kind').value);
     if(el('Unit'))el('Unit').onchange=()=>pickKind(el('Unit').value);
@@ -889,11 +906,13 @@ if(typeof document!=='undefined') (()=>{
       draw(v==='rows'?'groups':'groups');
     };
     if(el('Layout'))el('Layout').onchange=()=>{
-      const to=el('Layout').value;if(to===layout())return;
+      const to=el('Layout').value;
+      if(!layoutSet){layoutSet=true;if(to===layout()){draw();(el('groups')||el('count')).focus();return}}
+      else if(to===layout())return;
       StockMath.switchLayout(values,layout(),to);
       byRow=to==='rows';flat=to==='boxes';
       expanded=!!(values.extra||values.loose);
-      draw('Layout');
+      draw();(el('groups')||el('count')||el('Layout')).focus();
     };
     panel.querySelectorAll('input[data-key]').forEach(field=>{field.value=values[field.dataset.key];field.onfocus=()=>TypeOver.arm(field)});
     // Items already in the ledger: one tap, so the same item is never typed in two ways.
@@ -904,7 +923,7 @@ if(typeof document!=='undefined') (()=>{
       for(const c of list){
         const b=document.createElement('button');b.dataset.mine=c.seq;
         b.textContent=L.product(c.name,c.strength)+L.sep+(L.ar?T(units[c.unit][0]):units[c.unit][0].toLowerCase());
-        b.onclick=()=>{medicine=null;variant='';medName=c.name;medStrength=c.strength;if(c.unit!==kind)change(c.unit);showSetup(false)};
+        b.onclick=()=>{medicine=null;variant='';medName=c.name;medStrength=c.strength;kindSet=true;if(c.unit!==kind)change(c.unit);showSetup(false)};
         el('Mine').append(b);
       }
     }
@@ -931,7 +950,7 @@ if(typeof document!=='undefined') (()=>{
     if(el('Noteextra'))el('Noteextra').textContent=n.extra&&n.size&&!errors.extra&&!errors.size?(L.ar?'= ':fmt(n.extra)+' × '+fmt(n.size)+' = ')+amount(n.extra*n.size):note('extra');
     if(el('Noteloose')&&!single())el('Noteloose').textContent=note('loose');
     panel.querySelectorAll('.scCard .scRow').forEach(x=>{const f=x.querySelector('input');if(f)x.classList.toggle('scWide',f.value.length>5)});
-    if(byRow){
+    if(byRow&&el('Packs')){
       const label=el('Packs'),sub=el('GapLabel');
       const mini=el('Mini');mini.replaceChildren();
       if(!errors.gaps&&capacity&&n.groups<=10n&&n.count<=12n&&n.layers<=3n){
@@ -964,7 +983,7 @@ if(typeof document!=='undefined') (()=>{
       }
       if(el('OpenRow')){el('OpenRow').hidden=!n.open||broken;el('OpenLeft').textContent=amount(n.remaining)}
     }
-    const ready=total!==undefined;
+    const ready=total!==undefined&&chosen2();
     let formula='';
     if(ready){
       // Same terms as the card above, so the sum can be read from top to bottom.
@@ -974,21 +993,21 @@ if(typeof document!=='undefined') (()=>{
       if(n.loose)formula+=' + '+fmt(n.loose);
     }
     const result=(ready?fmt(total):'0')+' '+unitName(total);
-    const unitText=document.createElement('small');unitText.textContent=unitName(total);
+    const unitText=document.createElement('small');unitText.textContent=kindSet?unitName(total):'';
     el('Number').replaceChildren((ready?fmt(total):'0')+' ',unitText);
     el('Number').classList.toggle('scWait',!ready);
     el('Number').classList.toggle('scLong',result.length>19);
-    el('Formula').textContent=sections.length>1?(ready?amounts.map(fmt).join(' + '):''):formula;
+    el('Formula').textContent=sections.length>1?(ready?amounts.map(fmt).join(' + '):''):/[×+]/.test(formula)?formula:'';
     const stuck=incomplete();
-    el('Message').textContent=ready?'':partTotal!==undefined&&stuck>=0?T('Section {n} is incomplete.',{n:stuck+1}):Object.keys(errors).length?T('Check the highlighted numbers.'):byRow&&boxes!==undefined&&!single()?T('Enter the pack size for the unit total.'):T('Fill in the blank counts.');
+    el('Message').textContent=ready?'':!kindSet?T('Choose what you are counting.'):!layoutSet?T('Choose how it is packed.'):partTotal!==undefined&&stuck>=0?T('Section {n} is incomplete.',{n:stuck+1}):Object.keys(errors).length?T('Check the highlighted numbers.'):byRow&&boxes!==undefined&&!single()?T('Enter the pack size for the unit total.'):T('Fill in the blank counts.');
     latestNote=ready?sections.map((s,i)=>(sections.length>1?'#'+(i+1)+' ':'')+describe(s)).join(' | '):'';
     const v=chosen();
     const caption=[L.product(displayName(v),medStrength.trim()),available().length>1||v?.kind==='tube'?L.form(v?.form||''):''].filter(Boolean).join(' ');
     const what=el('Product');
     what.classList.toggle('scNone',!caption);
-    what.querySelector('b').textContent=caption||T('What are you counting?');
-    what.querySelector('small').textContent=caption&&kind==='tablet'&&caplet?T('Caplets, counted as tablets'):T(caption?'Counting in {unit}':'Set to {unit}. Tap to change or add a name.',{unit:named(false)});
-    what.querySelector('.scChange').textContent=T('Change');
+    what.querySelector('b').textContent=caption||T('Name and strength');
+    what.querySelector('small').textContent=!caption?T('Add before you review'):!kindSet?'':kind==='tablet'&&caplet?T('Caplets, counted as tablets'):T('Counting in {unit}',{unit:named(false)});
+    what.querySelector('.scChange').textContent=T(caption?'Change':'Add');
     let problem='';
     if(available().length>1&&!v)problem=T('Select the product before logging.');
     else if(U.conflict(v,medStrength))problem=T('This strength belongs to another product option. Check the pack.');
@@ -1003,8 +1022,8 @@ if(typeof document!=='undefined') (()=>{
     copyText=ready?result:'';
     const fieldList=visibleFields();
     fieldList.forEach((f,i)=>f.enterKeyHint=!setup&&i===fieldList.length-1?'done':'next');
-    const sizes=el('Sizes');sizes.replaceChildren();
-    if(!single()&&!values.size)for(const size of S.pack(identity())){
+    const sizes=el('Sizes');sizes?.replaceChildren();
+    if(sizes&&!single()&&!values.size)for(const size of S.pack(identity())){
       const use=document.createElement('button');use.dataset.packSize=size;
       use.textContent=T('Use verified size: {q} per pack',{q:L.ar?amount(size):size+' '+unitName(BigInt(size))});sizes.append(use);
     }
@@ -1148,7 +1167,9 @@ if(typeof document!=='undefined') (()=>{
     sections=[];currentSection=0;
     medicine=d||null;medName=d?.title||'';medStrength='';originalName=U.normText(medName);
     variant=d&&![277,313].includes(d.id)?String(d.id):'';
-    kind=chosen()?.kind||(d?StockMath.suggest(d.form):'tablet');caplet=kind==='tablet'&&/caplet/i.test(d?.form||'');byRow=false;flat=false;values=fresh();expanded=false;
+    kind=chosen()?.kind||(d?StockMath.suggest(d.form):'tablet');caplet=kind==='tablet'&&/caplet/i.test(d?.form||'');byRow=false;flat=false;values=fresh();
+    // A medicine card already says what it is. Otherwise the person chooses.
+    kindSet=!!d;layoutSet=false;expanded=false;
   }
   function open(d,edit=false){
     if(panel.open)return;
