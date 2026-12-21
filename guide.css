@@ -71,3 +71,4 @@
 #termsSure input:checked{border-color:var(--primary);background:var(--primary)}
 #termsSure input:checked::after{content:'';display:block;width:7px;height:13px;margin:1px auto 0;border:solid var(--on-primary);border-width:0 3px 3px 0;transform:rotate(45deg)}
 #termsAccept{width:100%}
+.termsScope{color:var(--text);font-weight:600}
