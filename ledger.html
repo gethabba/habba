@@ -43,7 +43,7 @@
 </div>
 <section id="paperView" hidden aria-label="Paper">
 <div class="seg" role="group" aria-label="Paper lines"><button id="paperTodo" aria-pressed="true">To copy</button><button id="paperCopied" aria-pressed="false">Copied</button></div>
-<p class="paperHelp">Mark a line only after you write it in the paper register. Copying, printing and exporting never mark a line, and marking never changes a balance.</p>
+<p class="paperHelp">Mark a line only after you write it in the paper register. Copying, printing and exporting never mark a line. 10 seconds after you mark a line, it is deleted from this phone; the balance stays.</p>
 <div id="paperItems"></div>
 <div id="paperDoneList" hidden></div>
 <div id="paperUndo" class="toast" role="status" hidden><span id="paperUndoText"></span><button id="paperUndoBtn">Undo</button></div>
@@ -91,6 +91,7 @@
 <label id="reason" hidden>Reason for reversal<input id="note" dir="auto" maxlength="200" autocomplete="off"></label>
 <p role="alert" id="problem"></p>
 </div>
+<p class="phoneOnly">Saved only on this phone. The paper register is the record.</p>
 <div class="editActions"><button type="button" id="discard">Cancel</button><button class="primary" id="post">Record receipt</button></div>
 </form>
 </dialog>
@@ -106,4 +107,16 @@
 <dialog id="erasing" class="ask" aria-labelledby="eraseTitle"><h2 id="eraseTitle" tabindex="-1">Erase all data?</h2><p>Every stock card, entry, paper mark, stock alert and unfinished count on this phone is deleted. Nothing can bring them back.</p><p id="eraseCount"></p>
 <button type="button" class="outline" id="eraseExport"><svg class="i" aria-hidden="true"><use href="#i-export"/></svg>Export a copy first</button>
 <label id="eraseSure"><input type="checkbox" id="eraseOk"><span>I understand that everything is deleted for good.</span></label><p role="alert" id="eraseError"></p>
-<div class="editActions"><button type="button" id="keepAll">Cancel</button><button type="button" class="primary danger" id="eraseIt" disabled>Erase everything</button></div></dialog></body></html>
+<div class="editActions"><button type="button" id="keepAll">Cancel</button><button type="button" class="primary danger" id="eraseIt" disabled>Erase everything</button></div></dialog>
+<dialog id="terms" class="ask" aria-labelledby="termsTitle"><h2 id="termsTitle" tabindex="-1">Before you save</h2>
+<ul class="termsList">
+<li>Your entries are kept only on this phone. Habba does not send them anywhere and keeps no other copy.</li>
+<li>They can be lost for good: if the phone is lost, stolen, broken or reset, if Habba is deleted, or if its data is erased. Keep your own copy if you need one.</li>
+<li>Habba is a working aid, not the official stock register. The paper register, and every record the law or your regulator requires, remain your responsibility.</li>
+<li>Copy every line to the paper register. 10 seconds after you mark a line as copied, it is deleted from this phone. Only the balance stays.</li>
+<li>Check every number before you save it. A balance is only as accurate as the entries behind it, so check it against the shelf and the paper register.</li>
+<li>Anyone who can open this phone can see your entries. Keep it locked.</li>
+<li>Habba is provided as it is, without any guarantee. As far as the law allows, the developer is not responsible for lost or wrong entries, or for decisions based on them.</li>
+</ul>
+<label id="termsSure"><input type="checkbox" id="termsOk"><span>I have read this and I accept it.</span></label>
+<div class="editActions"><button type="button" id="termsLater">Cancel</button><button type="button" class="primary" id="termsAccept" disabled>Accept and save</button></div></dialog></body></html>

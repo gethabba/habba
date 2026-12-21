@@ -31,6 +31,8 @@ const kindIcon={receipt:'in',opening:'opening',count:'count',issue:'out',reversa
 const unitIcon=r=>r.unit==='tablet'?(/caplet/i.test(r.form)?'caplet':'tablet'):({capsule:'capsule',pen:'pen',tube:'tube',drops:'drop',patch:'patch',piece:'box',box:'box'}[r.unit]||'other');
 const plural=(n,one,many)=>num(n)+' '+(n===1?one:many);
 const movements=each({receipt:'Stock received',opening:'Opening balance',count:'Physical count',issue:'Stock issued',reversal:'Reversal'});
+// A line that stands for earlier lines now only on the paper register (see fold in the ledger code).
+const isCarried=r=>r.actor==='Carried forward',moveOf=r=>isCarried(r)?T('Carried forward'):movements[r.kind];
 const labels=each({receipt:'Record receipt',opening:'Set opening balance',count:'Record count',issue:'Record issue',reversal:'Confirm reversal'});
 // Long lists are drawn in parts. Export and print always have every line.
 const part=150;let shown=part,drawnDay='';
@@ -165,7 +167,7 @@ function paperCard(r){
  const count=r.kind==='count',diff=r.quantity-before(r);
  const facts=count?[[T('Expected'),num(before(r))],[T('Difference'),'<span class="'+(diff?'neg':'')+'">'+signed(diff)+'</span>'],[T('Balance'),r.delta?L.change(num(before(r)),num(r.balance)):T('{n}, unchanged',{n:num(r.balance)})]]:[[T('Balance'),L.change(num(before(r)),num(r.balance))]];
  return '<article class="paperItem'+(count?' isCount':'')+'">'+
-  '<div class="pHead"><span class="pRef">'+L.ref(r.seq)+'</span><span class="pKind">'+movements[r.kind]+'</span><span class="pTime">'+when(r.stamp)+'</span></div>'+
+  '<div class="pHead"><span class="pRef">'+L.ref(r.seq)+'</span><span class="pKind">'+moveOf(r)+'</span><span class="pTime">'+when(r.stamp)+'</span></div>'+
   '<p class="pMed">'+icon(unitIcon(r))+'<b>'+text(labelFor(r.name))+'</b><span>'+text(subtitle(r))+'</span></p>'+
   '<p class="pBig num">'+(count?num(r.quantity):signed(r.delta))+'<small>'+text(count?T('{unit} counted',{unit:unitOf(r,r.quantity)}):unitOf(r,r.delta<0?-r.delta:r.delta))+'</small></p>'+
   '<dl class="pFacts">'+facts.map(([k,v])=>'<div><dt>'+k+'</dt><dd class="num">'+v+'</dd></div>').join('')+detailsOf(r).map(([k,v])=>'<div><dt>'+k+'</dt><dd>'+text(v)+'</dd></div>').join('')+'</dl>'+
@@ -174,7 +176,7 @@ function paperCard(r){
 }
 function paperRow(r,attrs,extra=''){
  const count=r.kind==='count';
- return '<'+(attrs?'button '+attrs:'div')+' class="pRow"><span class="eIco">'+icon(kindIcon[r.kind])+'</span><span class="grow"><b>'+L.ref(r.seq)+' '+movements[r.kind]+'</b><span>'+text(L.product(labelFor(r.name),r.strength))+'</span>'+extra+'</span><span class="eQty num">'+(count?num(r.quantity):signed(r.delta))+'</span>'+(attrs?icon('chev-d'):'')+'</'+(attrs?'button':'div')+'>';
+ return '<'+(attrs?'button '+attrs:'div')+' class="pRow"><span class="eIco">'+icon(kindIcon[r.kind])+'</span><span class="grow"><b>'+L.ref(r.seq)+' '+moveOf(r)+'</b><span>'+text(L.product(labelFor(r.name),r.strength))+'</span>'+extra+'</span><span class="eQty num">'+(count?num(r.quantity):signed(r.delta))+'</span>'+(attrs?icon('chev-d'):'')+'</'+(attrs?'button':'div')+'>';
 }
 function renderPaper(pending){
  const done=rows.filter(r=>paperState.get(r.seq)?.copied);
@@ -185,7 +187,7 @@ function renderPaper(pending){
  else{
   focusAt=Math.max(0,Math.min(focusAt,pending.length-1));
   const upTo=Math.max(shown,focusAt+1);
-  $('paperItems').innerHTML=pending.slice(0,upTo).map((r,i)=>paperAll||i===focusAt?paperCard(r):paperRow(r,'data-focus="'+i+'" aria-label="'+text(T('Line {n}, {kind}, {item}, {qty}. Show in full',{n:L.ref(r.seq),kind:lower(movements[r.kind]),item:L.product(labelFor(r.name),r.strength),qty:r.kind==='count'?T('{n} counted',{n:num(r.quantity)}):signed(r.delta)}))+'"')).join('')+more(pending.length,upTo)+
+  $('paperItems').innerHTML=pending.slice(0,upTo).map((r,i)=>paperAll||i===focusAt?paperCard(r):paperRow(r,'data-focus="'+i+'" aria-label="'+text(T('Line {n}, {kind}, {item}, {qty}. Show in full',{n:L.ref(r.seq),kind:lower(moveOf(r)),item:L.product(labelFor(r.name),r.strength),qty:r.kind==='count'?T('{n} counted',{n:num(r.quantity)}):signed(r.delta)}))+'"')).join('')+more(pending.length,upTo)+
    (pending.length>1?'<button class="textBtn paperAll" data-all="1">'+T(paperAll?'Show one line at a time':'Show all lines in full')+'</button>':'');
  }
  const recent=done.sort((a,b)=>paperState.get(b.seq).lastId-paperState.get(a.seq).lastId).slice(0,30);
@@ -194,6 +196,21 @@ function renderPaper(pending){
 function toast(message){
  $('paperUndoText').textContent=message;$('paperUndo').hidden=false;
  clearTimeout(toastTimer);toastTimer=setTimeout(()=>{$('paperUndo').hidden=true},10000);
+}
+// Lines on paper leave the phone once the 10 seconds to undo are over. The ledger code checks the time
+// itself, so asking early or twice does nothing. Never while an entry or a deletion is open.
+let tidyTimer=0,tidying=false;
+function tidyLater(){clearTimeout(tidyTimer);tidyTimer=setTimeout(tidy,10600)}
+async function tidy(){
+ if(tidying||!ready||paperBusy||saving||$('editor').open||$('removing').open||S.read('pending'))return;
+ tidying=true;
+ try{
+  const {status,data}=await StockStore.post({kind:'fold'});
+  if(status===200&&data.folded){
+   $('paperUndo').hidden=true;
+   await reload(T(data.folded===1?'1 line on paper was deleted from this phone. Balances unchanged.':'{n} lines on paper were deleted from this phone. Balances unchanged.',{n:num(data.folded)}));
+  }
+ }catch{}finally{tidying=false}
 }
 async function setPaper(seq,copied){
  if(paperBusy||!ready)return;
@@ -206,7 +223,8 @@ async function setPaper(seq,copied){
   if(status!==200||!data.saved){const err=Error(data.error||'Status not confirmed.');err.definite=status===409||status===400;throw err}
   paperTokens.delete(k);lastPaper={seq,copied};
   await reload();paperMarked=performance.now();
-  toast(T(copied?'{n} marked as copied. Balance unchanged.':'{n} moved back to To copy. Balance unchanged.',{n:L.ref(seq)}));
+  toast(T(copied?'{n} marked as copied. It is deleted from this phone in 10 seconds.':'{n} moved back to To copy. Balance unchanged.',{n:L.ref(seq)}));
+  if(copied)tidyLater();
   $('paperItems').querySelector('.pCopy')?.focus({preventScroll:true});
  }catch(err){
   if(err.definite)paperTokens.delete(k);
@@ -227,23 +245,24 @@ $('paperView').onclick=e=>{
 function go(paper){shown=part;paperMode=paper;if(paper)scope='';$('paperUndo').hidden=true;$('moreMenu').open=false;render();scrollTo(0,0)}
 $('paperTab').onclick=()=>go(true);
 $('ledgerNav').onclick=()=>go(false);
-const actorOf=r=>r.actor==='Pharmacist'?T('Pharmacist'):r.actor;
+const actorOf=r=>r.actor==='Pharmacist'||isCarried(r)?T('Pharmacist'):r.actor;
 // One ledger entry: icon, movement name, signed quantity on the right, then the facts.
 function entryRow(r,named){
  const count=r.kind==='count',diff=r.quantity-before(r),st=paperState.get(r.seq),by=voids.get(r.seq);
  const qty=count?num(r.quantity):signed(r.delta),tone=count?'':r.delta>0&&r.kind!=='reversal'?' plus':'';
  const lines=[];
  if(count)lines.push('<dl class="eFacts"><div><dt>'+T('Expected')+'</dt><dd class="num">'+num(before(r))+'</dd></div><div><dt>'+T('Difference')+'</dt><dd class="num'+(diff?' neg':'')+'">'+signed(diff)+'</dd></div></dl><p class="eNote num">'+(r.delta?T('Balance')+' '+L.change(num(before(r)),num(r.balance)):T('Balance unchanged.'))+'</p>');
+ else if(isCarried(r))lines.push('<p class="eNote">'+T('Balance carried forward. The earlier lines are on the paper register and were deleted from this phone.')+'</p>');
  else lines.push('<p class="eNote num">'+T('Balance')+' '+L.change(num(before(r)),num(r.balance))+'</p>');
  if(r.reversed)lines.push('<p class="eNote">'+T('Reverses {n}',{n:L.ref(r.reversed)})+'</p>');
  if(by)lines.push('<p class="eNote">'+T('Reversed by {n}',{n:L.ref(by.seq)})+'</p>');
  const extra=text(detailLine(r));
  if(extra)lines.push('<p class="eNote">'+extra+'</p>');
  lines.push('<p class="ePaper">'+(st?.copied?icon('check')+T('Copied to paper, {when}',{when:lower(when(st.stamp))}):'<span class="dot" aria-hidden="true"></span>'+T('Waiting for paper'))+'</p>');
- const action=!r.reversed&&!by?'<button class="textBtn eAct" data-reverse="'+r.seq+'" aria-label="'+T('Reverse entry {n}, {kind}',{n:L.ref(r.seq),kind:lower(movements[r.kind])})+'">'+T('Reverse')+'</button>':'';
- const remove='<button class="textBtn eAct del" data-remove="'+r.seq+'" aria-label="'+T('Delete entry {n}, {kind}',{n:L.ref(r.seq),kind:lower(movements[r.kind])})+'">'+T('Delete')+'</button>';
- return '<div class="swipe" data-line="'+r.seq+'"><article class="entry'+(by?' isVoid':'')+'"><span class="eIco">'+icon(kindIcon[r.kind])+'</span><div class="eMain">'+
-  '<p class="eTop"><b>'+movements[r.kind]+'</b><span class="eQty num'+tone+'">'+qty+'</span></p>'+
+ const action=!r.reversed&&!by&&!isCarried(r)?'<button class="textBtn eAct" data-reverse="'+r.seq+'" aria-label="'+T('Reverse entry {n}, {kind}',{n:L.ref(r.seq),kind:lower(moveOf(r))})+'">'+T('Reverse')+'</button>':'';
+ const remove=isCarried(r)?'':'<button class="textBtn eAct del" data-remove="'+r.seq+'" aria-label="'+T('Delete entry {n}, {kind}',{n:L.ref(r.seq),kind:lower(moveOf(r))})+'">'+T('Delete')+'</button>';
+ return '<div class="'+(isCarried(r)?'still':'swipe')+'" data-line="'+r.seq+'"><article class="entry'+(by?' isVoid':'')+'"><span class="eIco">'+icon(kindIcon[r.kind])+'</span><div class="eMain">'+
+  '<p class="eTop"><b>'+moveOf(r)+'</b><span class="eQty num'+tone+'">'+qty+'</span></p>'+
   (named?'<p class="eName"><button class="openCard" data-card="'+r.seq+'">'+text(r.name)+'</button> '+text(subtitle(r))+'</p>':'')+
   '<p class="eSub"><span>'+L.ref(r.seq)+'</span><span>'+when(r.stamp)+'</span><span>'+text(actorOf(r))+'</span></p>'+lines.join('')+'<div class="eActs">'+action+remove+'</div></div></article></div>';
 }
@@ -262,7 +281,7 @@ function printTable(list){
  return '<table class="printOnly"><thead><tr>'+cols.map(c=>'<th scope="col">'+c+'</th>').join('')+'</tr></thead><tbody>'+list.map(r=>{
   const details=detailLine(r);
   const reason=r.kind==='count'?T('Counted {a}, difference {b}',{a:num(r.quantity),b:signed(r.quantity-before(r))}):r.reversed?T('Reverses {n}',{n:L.ref(r.reversed)}):'';
-  return '<tr><td><b>'+text(r.name)+'</b><small>'+text(subtitle(r))+'</small></td><td>'+time(r.stamp)+'<small>'+text(actorOf(r))+L.sep+L.ref(r.seq)+'</small></td><td><b>'+movements[r.kind]+'</b><small>'+text(reason)+(voids.has(r.seq)?'. '+T('Reversed'):'')+'</small></td><td>'+(r.kind==='receipt'?signed(r.quantity):'')+'</td><td>'+(r.kind==='receipt'||r.kind==='count'&&!r.delta?'':signed(r.delta))+'</td><td><b>'+num(r.balance)+'</b></td><td>'+text(details)+'</td></tr>';
+  return '<tr><td><b>'+text(r.name)+'</b><small>'+text(subtitle(r))+'</small></td><td>'+time(r.stamp)+'<small>'+text(actorOf(r))+L.sep+L.ref(r.seq)+'</small></td><td><b>'+moveOf(r)+'</b><small>'+text(reason)+(voids.has(r.seq)?'. '+T('Reversed'):'')+'</small></td><td>'+(r.kind==='receipt'?signed(r.quantity):'')+'</td><td>'+(r.kind==='receipt'||r.kind==='count'&&!r.delta?'':signed(r.delta))+'</td><td><b>'+num(r.balance)+'</b></td><td>'+text(details)+'</td></tr>';
  }).join('')+'</tbody></table>';
 }
 function render(){
@@ -344,7 +363,7 @@ async function askRemove(seq,card){
   facts.push(T('Nothing can bring it back.')+(!card&&!r.reversed&&!voids.has(seq)?' '+T('Reverse cancels an entry but keeps a record.'):''));
  }
  $('removeTitle').textContent=T(card?'Delete this card?':'Delete this entry?');
- $('removeWhat').textContent=card?display(r):L.ref(seq)+' '+movements[r.kind]+L.sep+display(r)+L.sep+(r.kind==='count'?amount(r,r.quantity):signed(r.delta)+' '+unitOf(r,Math.abs(r.delta)));
+ $('removeWhat').textContent=card?display(r):L.ref(seq)+' '+moveOf(r)+L.sep+display(r)+L.sep+(r.kind==='count'?amount(r,r.quantity):signed(r.delta)+' '+unitOf(r,Math.abs(r.delta)));
  $('removeFacts').replaceChildren(...facts.map(f=>{const li=document.createElement('li');li.textContent=f;return li}));
  $('removeError').textContent=problem?L.error(problem):'';$('removeIt').hidden=!plan;
  $('removing').showModal();$('removeTitle').focus({preventScroll:true});
@@ -353,7 +372,7 @@ $('keepIt').onclick=()=>{if(!removing)$('removing').close()};
 $('removing').oncancel=e=>{if(removing)e.preventDefault()};
 $('removeIt').onclick=async()=>{
  if(removing||!removal)return;
- const r=rows.find(x=>x.seq===removal.seq),what=removal.card?display(r):L.ref(r.seq)+' '+movements[r.kind];
+ const r=rows.find(x=>x.seq===removal.seq),what=removal.card?display(r):L.ref(r.seq)+' '+moveOf(r);
  removing=true;$('removeIt').disabled=true;
  try{
   const {status,data}=await StockStore.post(removal);
@@ -634,6 +653,20 @@ async function submitSaved(p,check=false,retry=false){
    if($('editor').open)preview();
  }
 }
+// Before the first entry on this phone: what Habba is and is not. Asked again whenever this text changes.
+const termsVersion='2026-12-21';
+const accepted=()=>{try{return localStorage.getItem('personal-terms')===termsVersion}catch{return false}};
+function askTerms(){
+ return new Promise(done=>{
+  const box=$('terms');$('termsOk').checked=false;$('termsAccept').disabled=true;
+  const finish=ok=>{box.oncancel=null;box.close();done(ok)};
+  $('termsAccept').onclick=()=>{try{localStorage.setItem('personal-terms',termsVersion)}catch{}finish(true)};
+  $('termsLater').onclick=()=>finish(false);
+  box.oncancel=e=>{e.preventDefault();finish(false)};
+  box.showModal();box.scrollTop=0;$('termsTitle').focus({preventScroll:true});
+ });
+}
+$('termsOk').onchange=()=>{$('termsAccept').disabled=!$('termsOk').checked};
 $('retrySave').onclick=()=>{const p=S.read('pending');if(p)submitSaved(p,true,true)};
 // Return on the phone keyboard goes to the next box. Only the button saves.
 $('editForm').addEventListener('keydown',e=>{
@@ -650,6 +683,7 @@ $('editForm').onsubmit=async e=>{
  const d=preview();if($('post').disabled)return;
  if(!d.name||!d.strength&&!own(d)||!d.form||reverse&&!d.note){$('problem').textContent=T('Complete all required fields.');return}
  if(draft&&draft.draftId!==S.read('draft')?.draftId){$('problem').textContent=T('Count changed. Reopen the calculator.');return}
+ if(!accepted()&&!await askTerms())return;
  const p={payload:d,draftId:draft?.draftId,sizes:draft?.sizes,legacy:!!draft&&!draft.draftId};
  if(!S.write('pending',p)){$('problem').textContent=T('Enable tab storage before saving.');return}
  await submitSaved(p);
@@ -667,10 +701,10 @@ function preparePrint(){
 }
 addEventListener('beforeprint',preparePrint);
 // The app can stay open for days: "Today" and the expiry dates must follow the calendar.
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ready&&drawnDay!==kuwaitDay(new Date()))render()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return;if(ready&&drawnDay!==kuwaitDay(new Date()))render();tidy()});
 $('csv').onclick=()=>{$('moreMenu').open=false;exportRows(paperMode?rows:filtered())};
 function exportRows(records){
- const cells=[['Entry','Kuwait time','Medication','Strength','Form','Unit','Transaction','Stock received','Other change','Physical count','Running balance','Batch','Expiry','Reference','Notes','Reversed entry','Profile','Paper status','Paper status time'].map(h=>T(h)),...records.map(r=>[r.seq,time(r.stamp),r.name,r.strength,L.form(r.form),units[r.unit],movements[r.kind],r.kind==='receipt'?r.quantity:'',r.kind!=='receipt'&&(r.kind!=='count'||r.delta)?r.delta:'',r.kind==='count'?r.quantity:'',r.balance,r.batch,r.expiry,r.ref,L.plain(L.note(r.note,r.unit)),r.reversed||'',actorOf(r),T(paperState.get(r.seq)?.copied?'Copied to paper':'Awaiting paper'),paperState.get(r.seq)?time(paperState.get(r.seq).stamp):''])];
+ const cells=[['Entry','Kuwait time','Medication','Strength','Form','Unit','Transaction','Stock received','Other change','Physical count','Running balance','Batch','Expiry','Reference','Notes','Reversed entry','Profile','Paper status','Paper status time'].map(h=>T(h)),...records.map(r=>[r.seq,time(r.stamp),r.name,r.strength,L.form(r.form),units[r.unit],moveOf(r),r.kind==='receipt'?r.quantity:'',r.kind!=='receipt'&&(r.kind!=='count'||r.delta)?r.delta:'',r.kind==='count'?r.quantity:'',r.balance,r.batch,r.expiry,r.ref,L.plain(L.note(r.note,r.unit)),r.reversed||'',actorOf(r),T(paperState.get(r.seq)?.copied?'Copied to paper':'Awaiting paper'),paperState.get(r.seq)?time(paperState.get(r.seq).stamp):''])];
  const quote=v=>'"'+(typeof v==='string'&&/^\s*[=+@-]/.test(v)?"'":'')+String(v).replace(/"/g,'""')+'"';
  const file='\ufeff'+cells.map(row=>row.map(quote).join(',')).join('\r\n'),name='habba-stock-'+kuwaitDay(new Date())+'.csv';
  // A phone app has no downloads: hand the file to the phone's share screen.
@@ -681,6 +715,7 @@ function exportRows(records){
 async function start(){
  let erased=false;try{erased=!!sessionStorage.getItem('erased');sessionStorage.removeItem('erased')}catch{}
  if(!await reload(erased?T('Everything was erased.'):''))return;
+ tidy();
  const pending=S.read('pending');pendingView(pending);
  if(pending){await submitSaved(pending,true);return}
  if(new URL(location.href).searchParams.get('review')==='1'){

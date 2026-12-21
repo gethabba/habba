@@ -115,6 +115,7 @@ async function transaction(db,owner,d){
   if(!Number.isSafeInteger(d.reversed)||!t.note)return bad('Choose an entry and give a reason.');
   const orig=await db.prepare("SELECT * FROM stock WHERE owner=? AND item=? AND seq=? AND kind<>'reversal' AND NOT EXISTS (SELECT 1 FROM stock x WHERE x.owner=stock.owner AND x.reversed=stock.seq)").bind(owner,item,d.reversed).first();
   if(!orig)return bad('Entry unavailable or already reversed.');
+  if(orig.actor===carried)return bad('This line carries the balance forward from paper. To correct the balance, record a count.');
   reversed=orig.seq;quantity=orig.quantity;delta=-orig.delta;t.batch=orig.batch;t.expiry=orig.expiry;t.ref=orig.ref;
  }
  if(!Number.isSafeInteger(quantity)||quantity<0||(!quantity&&['receipt','issue'].includes(kind)))return bad('Enter a valid whole quantity.');
@@ -141,11 +142,12 @@ async function remove(db,owner,d){
  const target=await db.prepare('SELECT item,stamp FROM stock WHERE owner=? AND seq=?').bind(owner,d.seq).first();
  if(!target)return {removed:[],balance:null,changed:[]}; // Already gone, for example when a request is repeated.
  if(other(target,d))return {error:'This card changed. Refresh and check again.'};
- const rows=(await db.prepare('SELECT seq,kind,quantity,delta,balance,prior,reversed,batch,ref FROM stock WHERE owner=? AND item=? ORDER BY seq').bind(owner,target.item).all()).results;
+ const rows=(await db.prepare('SELECT seq,kind,quantity,delta,balance,prior,reversed,batch,ref,actor FROM stock WHERE owner=? AND item=? ORDER BY seq').bind(owner,target.item).all()).results;
  if(rows.at(-1).seq!==d.last)return {error:'This card changed. Refresh and check again.'};
  const removed=rows.filter(r=>d.card===true||r.seq===d.seq||r.reversed===d.seq).map(r=>r.seq);
  // Without its reversal an entry counts again. If the stock was entered again meanwhile, it would count twice.
  const own=rows.find(r=>r.seq===d.seq);
+ if(d.card!==true&&own.actor===carried)return {error:'This line carries the balance forward from paper. To correct the balance, record a count.'};
  if(d.card!==true&&own.reversed){
    const first=rows.find(r=>r.seq===own.reversed),cancelled=new Set(rows.map(r=>r.reversed)),low=s=>s.replace(/[A-Z]/g,c=>c.toLowerCase());
    const again=rows.find(r=>r.seq>first.seq&&!cancelled.has(r.seq)&&(r.kind==='opening'&&(first.kind!=='count'||first.delta!==0)||r.kind==='receipt'&&first.kind==='receipt'&&r.ref&&low(r.ref)===low(first.ref)&&low(r.batch)===low(first.batch)));
@@ -183,6 +185,39 @@ async function remove(db,owner,d){
  }
  return result;
 }
+// Lines on the paper register leave the phone (the owner's choice, 21 Dec 2026): the paper register is
+// the record. On each card, the oldest lines that are all marked as copied become one line that carries
+// the balance forward. The balance and every later line stay exactly as they are. A mark must be 10
+// seconds old, so it can still be undone. A line waits while its reversal is not on paper yet.
+const carried='Carried forward',undoTime=10000;
+async function fold(db,owner,now=Date.now()){
+ const cutoff=new Date(now-undoTime).toISOString(),marks=new Map();
+ for(const e of (await db.prepare('SELECT seq,copied,stamp FROM paper_status WHERE owner=? ORDER BY id').bind(owner).all()).results)marks.set(e.seq,e);
+ const onPaper=seq=>{const m=marks.get(seq);return !!m?.copied&&m.stamp<=cutoff};
+ const cards=new Map();
+ for(const r of (await db.prepare('SELECT seq,item,kind,quantity,delta,balance,prior,reversed,actor FROM stock WHERE owner=? ORDER BY seq').bind(owner).all()).results){
+   if(!cards.has(r.item))cards.set(r.item,[]);cards.get(r.item).push(r);
+ }
+ const run=(q,...v)=>db.prepare(q).bind(owner,...v),steps=[];let removed=0;
+ const state='COUNT(*)||\':\'||COALESCE(MAX(seq),0)||\':\'||COALESCE(SUM(balance),0)';
+ for(const [item,list] of cards){
+   let n=0;while(n<list.length&&onPaper(list[n].seq))n++;
+   const at=new Map(list.map((r,i)=>[r.seq,i]));
+   for(let i=0;i<n;i++){const by=list.find(r=>r.reversed===list[i].seq);if(by&&at.get(by.seq)>=n){n=i;break}}
+   if(!n||n===1&&list[0].actor===carried)continue;
+   const keep=list[n-1],gone=list.slice(0,n-1).map(r=>r.seq);
+   // All or nothing, as in remove: stops everything if a card changed after it was read.
+   const seen=list.length+':'+list.at(-1).seq+':'+list.reduce((t,r)=>t+BigInt(r.balance),0n);
+   steps.push(db.prepare('INSERT INTO stock_limits (owner,item,minimum,reorder) SELECT ?,\'\',-1,0 WHERE (SELECT '+state+' FROM stock WHERE owner=? AND item=?)<>?').bind(owner,owner,item,seen),
+     ...gone.flatMap(seq=>[run('DELETE FROM paper_status WHERE owner=? AND seq=?',seq),run('DELETE FROM stock WHERE owner=? AND seq=?',seq)]),
+     db.prepare("UPDATE stock SET kind='opening',quantity=balance,delta=balance,prior=0,reversed=NULL,batch='',expiry='',ref='',note='',actor=? WHERE owner=? AND seq=?").bind(carried,owner,keep.seq));
+   removed+=n-(list[0].actor===carried?1:0);
+ }
+ if(!steps.length)return {folded:0};
+ try{await db.batch(steps)}
+ catch(err){if(/constraint/i.test(String(err?.message||err)))return {error:'This card changed. Refresh and check again.'};throw err}
+ return {folded:removed};
+}
 // Erase this notebook: every entry, paper mark and stock alert. Numbering starts again at 1.
 async function erase(db,owner,more=[]){
  await db.batch([...['paper_status','stock','stock_limits',...more].map(t=>db.prepare('DELETE FROM '+t+' WHERE owner=?').bind(owner)),
@@ -200,9 +235,9 @@ async function post(db,owner,data){
    const row=await db.prepare('SELECT seq FROM stock WHERE owner=? AND token=?').bind(owner,data.token).first();
    return {seq:row?.seq??null};
  }
- return await (data?.kind==='limits'?limits:data?.kind==='paper'?paper:data?.kind==='remove'?remove:data?.kind==='erase'?(db,owner)=>erase(db,owner):transaction)(db,owner,data);
+ return await (data?.kind==='limits'?limits:data?.kind==='paper'?paper:data?.kind==='remove'?remove:data?.kind==='erase'?(db,owner)=>erase(db,owner):data?.kind==='fold'?(db,owner)=>fold(db,owner):transaction)(db,owner,data);
 }
 
 const migrations=["CREATE TABLE stock (\n seq INTEGER PRIMARY KEY AUTOINCREMENT,\n owner TEXT NOT NULL,\n token TEXT NOT NULL,\n item TEXT NOT NULL,\n name TEXT NOT NULL,\n strength TEXT NOT NULL,\n form TEXT NOT NULL,\n unit TEXT NOT NULL,\n kind TEXT NOT NULL CHECK(kind IN ('receipt','opening','count','issue','reversal')),\n quantity INTEGER NOT NULL CHECK(quantity>=0),\n delta INTEGER NOT NULL,\n balance INTEGER NOT NULL CHECK(balance>=0 AND balance<=9007199254740991),\n prior INTEGER NOT NULL,\n reversed INTEGER,\n batch TEXT NOT NULL,\n expiry TEXT NOT NULL,\n ref TEXT NOT NULL,\n note TEXT NOT NULL,\n actor TEXT NOT NULL,\n stamp TEXT NOT NULL,\n UNIQUE(owner,token),\n UNIQUE(owner,item,prior),\n UNIQUE(owner,reversed)\n);\nCREATE INDEX stock_owner_seq ON stock(owner,seq);\nCREATE INDEX stock_item_seq ON stock(owner,item,seq);","CREATE TABLE stock_limits (\n owner TEXT NOT NULL,\n item TEXT NOT NULL,\n minimum INTEGER NOT NULL CHECK(minimum >= 0),\n reorder INTEGER NOT NULL CHECK(reorder >= minimum),\n PRIMARY KEY (owner, item)\n);","CREATE TABLE paper_status (\n id INTEGER PRIMARY KEY AUTOINCREMENT,\n owner TEXT NOT NULL,\n token TEXT NOT NULL,\n seq INTEGER NOT NULL,\n copied INTEGER NOT NULL CHECK(copied IN (0,1)),\n prior INTEGER NOT NULL,\n stamp TEXT NOT NULL,\n UNIQUE(owner,token),\n UNIQUE(owner,seq,prior)\n);\nCREATE INDEX paper_owner_seq ON paper_status(owner,seq,id);"];
-return {list,post,revision,erase,migrations};
+return {list,post,revision,erase,fold,carried,undoTime,migrations};
 })();

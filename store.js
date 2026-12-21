@@ -69,7 +69,7 @@ const StockStore=(()=>{
     const text=JSON.stringify(body);
     if(text.length>8000)return Promise.resolve({status:400,data:{error:'Entry too long.'}});
     // A copy, so later edits to the caller's object cannot change what was saved.
-    return device(async db=>{const data=await StockBook.post(db,owner,JSON.parse(text));if(data.removed?.length&&body.dry!==true)await db.flush().catch(()=>{});return {status:data.error?409:200,data}});
+    return device(async db=>{const data=await StockBook.post(db,owner,JSON.parse(text));if((data.removed?.length&&body.dry!==true)||data.folded)await db.flush().catch(()=>{});return {status:data.error?409:200,data}});
   }
   // Erase the notebook and, on the device, the saved copies of unfinished work.
   function erase(){
