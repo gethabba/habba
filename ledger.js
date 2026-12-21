@@ -312,6 +312,7 @@ let backToCards=false,listPlace=0;
 $('cards').onclick=()=>switchTo(false);$('historyBtn').onclick=()=>switchTo(true);$('all').onclick=()=>{switchTo(!backToCards);scrollTo(0,listPlace)};
 $('match').oninput=$('filter').onchange=()=>{shown=part;render()};
 $('openPrivacy').onclick=()=>{$('moreMenu').open=false;PharmacyPrivacy.open()};
+$('openTerms').onclick=()=>{$('moreMenu').open=false;PharmacyTerms.open()};
 $('openGuide').onclick=()=>{$('moreMenu').open=false;PharmacyGuide.open()};
 $('refresh').onclick=()=>{$('moreMenu').open=false;start()};
 function showTheme(){for(const b of document.querySelectorAll('[data-theme-choice]'))b.setAttribute('aria-pressed',String(b.dataset.themeChoice===PharmacyTheme.choice))}
@@ -653,20 +654,6 @@ async function submitSaved(p,check=false,retry=false){
    if($('editor').open)preview();
  }
 }
-// Before the first entry on this phone: what Habba is and is not. Asked again whenever this text changes.
-const termsVersion='2026-12-21';
-const accepted=()=>{try{return localStorage.getItem('personal-terms')===termsVersion}catch{return false}};
-function askTerms(){
- return new Promise(done=>{
-  const box=$('terms');$('termsOk').checked=false;$('termsAccept').disabled=true;
-  const finish=ok=>{box.oncancel=null;box.close();done(ok)};
-  $('termsAccept').onclick=()=>{try{localStorage.setItem('personal-terms',termsVersion)}catch{}finish(true)};
-  $('termsLater').onclick=()=>finish(false);
-  box.oncancel=e=>{e.preventDefault();finish(false)};
-  box.showModal();box.scrollTop=0;$('termsTitle').focus({preventScroll:true});
- });
-}
-$('termsOk').onchange=()=>{$('termsAccept').disabled=!$('termsOk').checked};
 $('retrySave').onclick=()=>{const p=S.read('pending');if(p)submitSaved(p,true,true)};
 // Return on the phone keyboard goes to the next box. Only the button saves.
 $('editForm').addEventListener('keydown',e=>{
@@ -683,7 +670,8 @@ $('editForm').onsubmit=async e=>{
  const d=preview();if($('post').disabled)return;
  if(!d.name||!d.strength&&!own(d)||!d.form||reverse&&!d.note){$('problem').textContent=T('Complete all required fields.');return}
  if(draft&&draft.draftId!==S.read('draft')?.draftId){$('problem').textContent=T('Count changed. Reopen the calculator.');return}
- if(!accepted()&&!await askTerms())return;
+ // The terms are accepted when Habba opens. Asked here only if that did not happen.
+ if(!PharmacyTerms.accepted()&&!await PharmacyTerms.gate())return;
  const p={payload:d,draftId:draft?.draftId,sizes:draft?.sizes,legacy:!!draft&&!draft.draftId};
  if(!S.write('pending',p)){$('problem').textContent=T('Enable tab storage before saving.');return}
  await submitSaved(p);
@@ -728,9 +716,15 @@ async function start(){
 }
 $('reviewOnly').hidden=!meds.length;
 // On the phone, unfinished work is first restored from the device database.
-(S.ready?S.ready.then(start):start()).finally(()=>{
+(S.ready?S.ready.then(start):start()).finally(async()=>{
+ const splash=typeof PharmacySplash!=='undefined';
+ if(PharmacyTerms.accepted())PharmacyGuide.start({review:$('editor').open,pending:!!S.read('pending'),draft:!!S.read('draft')});
+ if(splash)PharmacySplash.ready(); // The splash leaves above whatever is open.
+ if(PharmacyTerms.accepted())return;
+ // First use: the terms come first, once the splash has gone, then the welcome tour.
+ for(let i=0;splash&&PharmacySplash.active&&i<60;i++)await new Promise(r=>setTimeout(r,100));
+ await PharmacyTerms.gate();
  PharmacyGuide.start({review:$('editor').open,pending:!!S.read('pending'),draft:!!S.read('draft')});
- if(typeof PharmacySplash!=='undefined')PharmacySplash.ready(); // Last: the splash leaves above whatever is open.
 });
 window.addEventListener('pageshow',e=>{if(e.persisted&&!document.documentElement.classList.contains('locked')){
   if($('editor').open&&draft)$('editor').close();

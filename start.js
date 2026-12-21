@@ -10,6 +10,7 @@
   HabbaHowto.logo(document.querySelector('.frontLogo'),()=>HabbaHowto.open(W.system,W.system==='iphone'&&!!used));
   $('moveNote').hidden=!(used&&W.system==='iphone');
   $('webPrivacy').onclick=()=>PharmacyPrivacy.open();
+  $('webTerms').onclick=()=>PharmacyTerms.open();
   for(const b of document.querySelectorAll('[data-lang-choice]')){
     b.setAttribute('aria-pressed',String((b.dataset.langChoice==='ar')===PharmacyLang.ar));
     b.onclick=()=>PharmacyLang.set(b.dataset.langChoice);

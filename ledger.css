@@ -120,7 +120,7 @@ body{background:var(--page)}
 #removeError:empty,#eraseError:empty{display:none}#removeError,#eraseError{color:var(--negative);margin-top:10px}
 .ask .editActions{position:static;padding:18px 0 0}
 .ask .outline{width:100%;display:flex;align-items:center;justify-content:center;gap:8px}
-#eraseSure,#termsSure{display:flex;align-items:center;gap:12px;min-height:52px;margin-top:8px}#eraseSure input,#termsSure input{width:24px;height:24px;flex:none}
+#eraseSure{display:flex;align-items:center;gap:12px;min-height:52px;margin-top:8px}#eraseSure input{width:24px;height:24px;flex:none}
 .primary.danger{background:#B3261E;color:#fff}.primary.danger:disabled{opacity:.45}
 
 #empty{text-align:center;padding:40px 10px;display:grid;gap:10px;justify-items:center}
@@ -191,9 +191,9 @@ body{background:var(--page)}
 #fromCalc{white-space:pre-line;overflow-wrap:anywhere;font-size:.97rem}
 #editor #fromCalc{margin-bottom:0}
 /* Drawn here: the iPhone's own box is a black blob in dark mode. */
-#editor input[type=checkbox],#eraseSure input,#termsSure input{appearance:none;-webkit-appearance:none;box-sizing:border-box;width:26px;height:26px;min-height:0;padding:0;margin:0;flex:none;border:2px solid var(--text-2);border-radius:7px;background:var(--page)}
-#editor input[type=checkbox]:checked,#eraseSure input:checked,#termsSure input:checked{border-color:var(--primary);background:var(--primary)}
-#editor input[type=checkbox]:checked::after,#eraseSure input:checked::after,#termsSure input:checked::after{content:'';display:block;width:7px;height:13px;margin:1px auto 0;border:solid var(--on-primary);border-width:0 3px 3px 0;transform:rotate(45deg)}
+#editor input[type=checkbox],#eraseSure input{appearance:none;-webkit-appearance:none;box-sizing:border-box;width:26px;height:26px;min-height:0;padding:0;margin:0;flex:none;border:2px solid var(--text-2);border-radius:7px;background:var(--page)}
+#editor input[type=checkbox]:checked,#eraseSure input:checked{border-color:var(--primary);background:var(--primary)}
+#editor input[type=checkbox]:checked::after,#eraseSure input:checked::after{content:'';display:block;width:7px;height:13px;margin:1px auto 0;border:solid var(--on-primary);border-width:0 3px 3px 0;transform:rotate(45deg)}
 #editor #verifyWrap{scroll-margin-block:16px}
 #editor #ackWrap{display:flex;align-items:center;gap:12px;padding:12px;color:var(--warn-ink);background:var(--warn-bg);border-radius:12px}
 #editor #ack,#editor #verifyProduct{width:23px;height:23px;min-height:23px;margin:0;flex:none;accent-color:var(--primary)}
@@ -299,6 +299,4 @@ body{background:var(--page)}
 .bigText .menuTheme .seg{grid-auto-flow:row;grid-auto-columns:minmax(0,1fr)}
 .bigText .pageHead h1{font-size:1.3rem}
 
-/* What Habba is and is not, before the first entry. */
-.termsList{margin:0 0 6px;padding-inline-start:20px;display:grid;gap:10px;line-height:1.45}
 #editor .phoneOnly{margin:0;padding:10px 22px 0;font-size:.85rem;color:var(--text-2);text-align:center}

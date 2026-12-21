@@ -57,3 +57,17 @@
 .bigText .artSave div{flex-wrap:wrap}
 .bigText .artSave em{margin-inline-start:auto}
 .bigText .artSave span{flex-basis:70%}
+/* Terms and conditions: accepted once before Habba is used, readable later from the menu. */
+#terms{height:var(--sheet);max-height:var(--sheet);width:100%;max-width:620px;display:none;flex-direction:column}
+#terms[open]{display:flex}
+#terms .editHead{gap:8px}#termsTitle{font-size:1.2rem;outline:none;margin-inline-end:auto}
+#terms .policyBody{flex:1;overflow:auto}
+.termsList{margin:0;padding-inline-start:20px;display:grid;gap:12px}
+.termsList b{color:var(--text)}
+.termsAgree{border-top:1px solid var(--line);padding:12px 20px max(14px,env(safe-area-inset-bottom));display:grid;gap:12px;background:var(--page)}
+.termsAgree[hidden]{display:none}
+#termsSure{display:flex;align-items:flex-start;gap:12px;line-height:1.45;font-size:.95rem}
+#termsSure input{appearance:none;-webkit-appearance:none;box-sizing:border-box;width:26px;height:26px;min-height:0;padding:0;margin:2px 0 0;flex:none;border:2px solid var(--text-2);border-radius:7px;background:var(--page)}
+#termsSure input:checked{border-color:var(--primary);background:var(--primary)}
+#termsSure input:checked::after{content:'';display:block;width:7px;height:13px;margin:1px auto 0;border:solid var(--on-primary);border-width:0 3px 3px 0;transform:rotate(45deg)}
+#termsAccept{width:100%}
