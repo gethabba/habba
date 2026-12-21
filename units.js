@@ -1,6 +1,6 @@
 (function(){
- const units={tablet:'Tablets',pen:'Pens',tube:'Tubes',drops:'Eye drop bottles',capsule:'Capsules',vial:'Vials',ampoule:'Ampoules',sachet:'Sachets',bottle:'Bottles',inhaler:'Inhalers',unit:'Items',piece:'Pieces',box:'Boxes'};
- const forms={tablet:'Tablet',pen:'Injection pen',tube:'Cream',drops:'Eye drops',capsule:'Capsule',vial:'Injection',ampoule:'Injection',sachet:'Sachet',bottle:'Liquid',inhaler:'Inhaler',unit:'Other',piece:'Own item',box:'Own item'};
+ const units={tablet:'Tablets',pen:'Pens',tube:'Tubes',drops:'Eye drop bottles',capsule:'Capsules',vial:'Vials',ampoule:'Ampoules',sachet:'Sachets',bottle:'Bottles',inhaler:'Inhalers',patch:'Patches',unit:'Items',piece:'Pieces',box:'Boxes'};
+ const forms={tablet:'Tablet',pen:'Injection pen',tube:'Cream',drops:'Eye drops',capsule:'Capsule',vial:'Injection',ampoule:'Injection',sachet:'Sachet',bottle:'Liquid',inhaler:'Inhaler',patch:'Patch',unit:'Other',piece:'Own item',box:'Own item'};
  // Own items (gloves, syringes and so on) are named by the person and have no strength.
  // Pieces and boxes are separate units, so the two are never added to one balance.
  const own=u=>u==='piece'||u==='box';

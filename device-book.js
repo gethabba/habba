@@ -73,7 +73,7 @@ async function transaction(db,owner,d){
    t[k]=s.trim().replace(/\s+/g,' ');
  }
  if(own(t.unit)){if(!normText(t.name))return bad('Enter the name of the item.');t.form='Own item'}
- else if(!normText(t.name)||!normText(t.strength)||!t.form||!['tablet','pen','tube','drops','capsule','vial','ampoule','sachet','bottle','inhaler','unit'].includes(t.unit))return bad('Enter a medicine name, strength, dosage form and unit.');
+ else if(!normText(t.name)||!normText(t.strength)||!t.form||!['tablet','pen','tube','drops','capsule','vial','ampoule','sachet','bottle','inhaler','patch','unit'].includes(t.unit))return bad('Enter a medicine name, strength, dosage form and unit.');
  if(t.expiry&&(!/^\d{4}-(0[1-9]|1[0-2])-[0-3]\d$/.test(t.expiry)||isNaN(Date.parse(t.expiry))||new Date(t.expiry).toISOString().slice(0,10)!==t.expiry))return bad('Check expiry date.');
  const kind=d.kind;
  if(!['receipt','opening','issue','count','reversal'].includes(kind))return bad('Choose a transaction.');

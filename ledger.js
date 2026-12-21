@@ -28,7 +28,7 @@ function when(s){
 }
 const icon=(n,label='')=>'<svg class="i"'+(label?' role="img" aria-label="'+label+'"':' aria-hidden="true"')+'><use href="#i-'+n+'"/></svg>';
 const kindIcon={receipt:'in',opening:'opening',count:'count',issue:'out',reversal:'reversal'};
-const unitIcon=r=>r.unit==='tablet'?(/caplet/i.test(r.form)?'caplet':'tablet'):({capsule:'capsule',pen:'pen',tube:'tube',drops:'drop',piece:'box',box:'box'}[r.unit]||'other');
+const unitIcon=r=>r.unit==='tablet'?(/caplet/i.test(r.form)?'caplet':'tablet'):({capsule:'capsule',pen:'pen',tube:'tube',drops:'drop',patch:'patch',piece:'box',box:'box'}[r.unit]||'other');
 const plural=(n,one,many)=>num(n)+' '+(n===1?one:many);
 const movements=each({receipt:'Stock received',opening:'Opening balance',count:'Physical count',issue:'Stock issued',reversal:'Reversal'});
 const labels=each({receipt:'Record receipt',opening:'Set opening balance',count:'Record count',issue:'Record issue',reversal:'Confirm reversal'});

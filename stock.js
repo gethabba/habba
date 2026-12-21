@@ -113,6 +113,7 @@ const StockMath = (() => {
     if(/eye drop|ophthalmic solution/.test(f))return 'drops';
     if(/cream|ointment/.test(f))return 'tube';
     if(/\bpens?\b/.test(f))return 'pen';
+    if(/patch|transdermal/.test(f))return 'patch';
     if(/tablet/.test(f))return 'tablet';
     if(/capsule/.test(f))return 'capsule';
     if(/inhaler/.test(f))return 'inhaler';
@@ -137,7 +138,7 @@ const StockMath = (() => {
     else saved.delete(from);
     Object.assign(values,saved.get(to)??{size:'',extra:'',loose:''});
     saved.delete(to);
-    for(const shelf of [values,values.otherLayout].filter(Boolean)){
+    for(const shelf of [values,...Object.values(values.layouts??{})]){
       const cache=shelf.openDrafts??=new Map();
       if(shelf.open?.size)cache.set(from,{open:shelf.open,openSize:shelf.openSize,shape:shelf.shape});
       const old=cache.get(to);
@@ -147,16 +148,26 @@ const StockMath = (() => {
       cache.delete(to);
     }
   }
-  function switchLayout(values,toRows){
-    const {groups,count,layers,positions,shape,mapView,open,openSize,openDrafts}=values;
-    // Seed a simple two-factor layout once. A layered or incomplete shelf
-    // cannot be represented as identical cartons; never count hidden gaps.
-    const simple=toRows||(!positions.size&&!open?.size&&/^0*1$/.test(digits(layers).trim()||'1'));
-    const next=values.otherLayout??{
-      groups:simple?groups:'1',count:simple?count:'',layers:'1',
-      positions:new Set(),shape:'',mapView:undefined,open:new Map(),openSize:undefined,openDrafts:undefined
-    };
-    values.otherLayout={groups,count,layers,positions,shape,mapView,open,openSize,openDrafts};
+  // How the stock is packed: 'cartons' (cartons x boxes x units), 'boxes' (boxes x units, no
+  // carton level) or 'rows' (rows x columns x layers). Each keeps its own numbers, so switching
+  // back and forth never loses what was typed. A layout seen for the first time starts from the
+  // same quantity when that is certain; a layered or incomplete shelf never is.
+  const shelfKeys=['groups','count','layers','showLayers','positions','shape','mapView','open','openSize','openDrafts'];
+  function switchLayout(values,from,to){
+    if(from===to)return;
+    const now=Object.fromEntries(shelfKeys.map(k=>[k,values[k]]));
+    const stash=values.layouts??={};
+    stash[from]=now;
+    let next=stash[to];delete stash[to];
+    if(!next){
+      next={groups:'1',count:'',layers:'1',positions:new Set(),shape:'',mapView:undefined,open:new Map(),openSize:undefined,openDrafts:undefined};
+      const simple=!now.positions?.size&&!now.open?.size&&/^0*1$/.test(digits(now.layers).trim()||'1');
+      const g=digits(now.groups).trim()||'1',c=digits(now.count).trim();
+      const product=/^[0-9]{1,9}$/.test(g)&&/^[0-9]{1,9}$/.test(c)?String(BigInt(g)*BigInt(c)):'';
+      if(to==='rows'){next.groups=from==='boxes'?'1':now.groups;next.count=now.count}
+      else if(to==='cartons'){if(from==='boxes'||simple){next.groups=from==='boxes'?'1':now.groups;next.count=now.count}}
+      else if(simple&&product.length<=9)next.count=product==='0'?'':product;
+    }
     Object.assign(values,next);
   }
   // Units left in one open pack, counted by full blister strips. Strips are never split,
@@ -251,20 +262,22 @@ if(typeof document!=='undefined') (()=>{
   const units={
     tablet:['Tablets','tablet'],pen:['Pens','pen'],tube:['Tubes','tube'],drops:['Eye drops','bottle'],unit:['Items','item'],
     capsule:['Capsules','capsule'],vial:['Vials','vial'],ampoule:['Ampoules','ampoule'],sachet:['Sachets','sachet'],
-    bottle:['Bottles','bottle'],inhaler:['Inhalers','inhaler'],piece:['Pieces','piece'],box:['Boxes','box']
+    bottle:['Bottles','bottle'],inhaler:['Inhalers','inhaler'],patch:['Patches','patch'],piece:['Pieces','piece'],box:['Boxes','box']
   };
-  // Caplets are counted in tablets; only the dosage form changes.
-  const main=['tablet','capsule','caplet','pen','tube','drops','other'];
-  const tiles={tablet:['Tablets','tablet'],capsule:['Capsules','capsule'],caplet:['Caplets','caplet'],pen:['Pens','pen'],tube:['Tubes','tube'],drops:['Drops','drop'],other:['Other','other']};
-  // Shown after Other. Own item comes first and is what Other starts with.
-  const others=['own','vial','ampoule','sachet','bottle','inhaler','unit'];
-  const otherName=k=>T(k==='own'?'Own item':k==='unit'?'Other medicine':units[k][0]);
+  // What is being counted, as one menu. Caplets are counted in tablets; only the dosage form
+  // changes. Own item (gloves and so on) is then counted in pieces or in boxes.
+  const kinds=[['tablet','Tablets'],['capsule','Capsules'],['caplet','Caplets'],['pen','Pens'],['patch','Patches'],['tube','Tubes'],['drops','Eye drops'],
+    ['vial','Vials'],['ampoule','Ampoules'],['sachet','Sachets'],['bottle','Bottles'],['inhaler','Inhalers'],['unit','Other medicine'],['own','Own item']];
+  const icons={tablet:'tablet',capsule:'capsule',pen:'pen',tube:'tube',drops:'drop',patch:'patch',piece:'box',box:'box'};
   const own=()=>U.own(kind);
-  const tile=()=>kind==='tablet'&&caplet?'caplet':main.includes(kind)?kind:'other';
+  const choice=()=>kind==='tablet'&&caplet?'caplet':own()?'own':kind;
+  const kindIcon=()=>kind==='tablet'&&caplet?'caplet':icons[kind]||'other';
+  // The packing menu. Single items (tubes, bottles) have no units inside, so their carton holds them directly.
+  const layout=()=>byRow?'rows':flat?'boxes':'cartons';
   const fmt=n=>n.toLocaleString('en-US');
   const fresh=()=>({count:'',size:'',groups:'1',layers:'1',extra:'',loose:'',shape:'',positions:new Set()});
   let kind='tablet',caplet=false,values=fresh(),medicine=null,expanded=false,copyText='',timer;
-  let latestNote='',byRow=false,medName='',medStrength='',latest=null;
+  let latestNote='',byRow=false,flat=false,medName='',medStrength='',latest=null;
   const catalog=typeof meds!=='undefined'?meds:data;
   const U=PharmacyUnits,S=StockSession;
   let draftId='',baseline=null,needsCheck=false,priorProduct='',working=false,storageOK=true,started=0;
@@ -277,7 +290,7 @@ if(typeof document!=='undefined') (()=>{
   }
   function keep(){
     if(!working||!draftId||S.read('pending'))return;
-    if(!hasWork()&&!medStrength&&!byRow&&(!medName.trim()&&kind==='tablet'||medicine&&medName===medicine.title&&kind===StockMath.suggest(medicine.form))){
+    if(!hasWork()&&!medStrength&&!byRow&&!flat&&(!medName.trim()&&kind==='tablet'||medicine&&medName===medicine.title&&kind===StockMath.suggest(medicine.form))){
       if(S.read('draft')?.draftId===draftId)S.reset();
       return;
     }
@@ -301,18 +314,20 @@ if(typeof document!=='undefined') (()=>{
   function restore(s){
     ({draftId,started,baseline,needsCheck,priorProduct,kind,sections,currentSection,expanded,variant,medName,medStrength,originalName}=s);caplet=kind==='tablet'&&!!s.caplet;
     medicine=catalog.find(d=>d.id===s.medicineId)||null;
-    ({values,byRow}=sections[currentSection]);
+    // A draft from before the packing menu kept one other layout instead of one per layout.
+    for(const s of sections)if(s.values.otherLayout){s.values.layouts={[s.byRow?'cartons':'rows']:s.values.otherLayout};delete s.values.otherLayout}
+    ({values,byRow}=sections[currentSection]);flat=!byRow&&!!sections[currentSection].flat;
     S.clear('tally');working=true;draw();panel.scrollTop=0;
     if(s.grid)editGaps(s.grid);
   }
   let sections=[],currentSection=0,variant='',originalName='';
   const totalFor=section=>StockMath.calculate(kind,section.values).total;
   function saveSection(){
-    sections[currentSection]={values,byRow};
+    sections[currentSection]={values,byRow,flat};
   }
   function hasWork(){
     const filled=v=>v&&(v.count||v.positions.size||v.groups!=='1'||v.layers!=='1');
-    return sections.length>1||!!(values.size||values.extra||values.loose||values.unitDrafts?.size||filled(values)||filled(values.otherLayout));
+    return sections.length>1||!!(values.size||values.extra||values.loose||values.unitDrafts?.size||filled(values)||Object.values(values.layouts??{}).some(filled));
   }
   // Use an in-app confirmation only for destructive operations.
   function ask(question,action){
@@ -344,16 +359,18 @@ if(typeof document!=='undefined') (()=>{
   function describe(s){
     const {n,boxes,total}=StockMath.calculate(kind,s.values);
     if(total===undefined)return 'Incomplete';
-    // Plain words for the saved note, e.g. "Shelf 4 × 6 × 20, 2 missing, 1 open with 17 tablets left. 117 full packs of 28."
-    let shape=s.byRow?'Shelf '+[n.groups,n.count,n.layers].map(fmt).join(' × '):fmt(n.groups)+(n.groups===1n||n.groups===1?' carton of ':' cartons of ')+fmt(n.count);
+    // Plain words for the saved note, e.g. "4 rows × 6 columns × 20 layers, 2 missing, 1 open with 17 tablets left. 117 full packs of 28."
+    // Boxes alone need no first part: "96 packs of 28." Notes saved earlier began "Shelf 4 × 6 × 20".
+    const many=(x,one)=>fmt(x)+' '+one+(x===1n?'':'s');
+    let shape=s.byRow?many(n.groups,'row')+' × '+many(n.count,'column')+' × '+many(n.layers,'layer'):s.flat?(n.extra?fmt(n.count)+' boxes':''):fmt(n.groups)+(n.groups===1n||n.groups===1?' carton of ':' cartons of ')+fmt(n.count);
     if(n.gaps)shape+=', '+fmt(n.gaps)+' missing';
     if(n.extra)shape+=', '+fmt(n.extra)+' extra';
     if(n.open)shape+=', '+fmt(n.open)+' open with '+fmt(n.remaining)+' '+unitEnglish(n.remaining)+' left';
     const full=boxes-n.open;
-    return shape+'. '+fmt(full)+(single()?' '+unitEnglish(full):(n.open?' full':'')+(String(full)==='1'?' pack of ':' packs of ')+fmt(n.size))+(n.loose?', plus '+fmt(n.loose)+' loose':'')+'.';
+    return (shape?shape+'. ':'')+fmt(full)+(single()?' '+unitEnglish(full):(n.open?' full':'')+(String(full)==='1'?' pack of ':' packs of ')+fmt(n.size))+(n.loose?', plus '+fmt(n.loose)+' loose':'')+'.';
   }
   function navigate(i){
-    currentSection=i;({values,byRow}=sections[i]);expanded=!!(values.loose||values.extra);
+    currentSection=i;({values,byRow}=sections[i]);flat=!byRow&&!!sections[i].flat;expanded=!!(values.loose||values.extra);
     draw();
     panel.scrollTop=0;
   }
@@ -707,20 +724,11 @@ if(typeof document!=='undefined') (()=>{
     }
     refreshGaps();
   });
-  function labels(){
-    return {
-      count:byRow?T('Columns'):single()?T('{unit} per carton',{unit:named()}):T('Packs per carton'),
-      size:T('{unit} per pack',{unit:named()}),
-      groups:byRow?T('Rows'):T('Shipping cartons'),
-      extra:T('Loose packs'),
-      loose:T('Loose {unit}',{unit:named(false)})
-    };
-  }
   // Short lines that prevent a wrong total. They are never dropped.
   function note(key){
-    if(key==='size')return kind==='pen'?hint():T('Printed on the pack.');
+    if(key==='size')return kind==='pen'?hint():'';
     if(key==='count')return kind==='tube'||kind==='drops'?hint():'';
-    if(key==='extra')return T(byRow?'Full packs outside this shelf.':'Full packs outside the cartons.');
+    if(key==='extra')return T(byRow?'Full boxes outside these rows.':'Full boxes outside the cartons.');
     if(key==='loose')return single()?'':values.open?.size?T('Not the ones in open packs.'):T('Single {unit} left over.',{unit:named(false)});
     return '';
   }
@@ -728,21 +736,62 @@ if(typeof document!=='undefined') (()=>{
     if(kind==='tube')return T('Creams and ointments: count each tube once, not the grams.');
     if(kind==='drops')return T('Count each eye drop bottle once, not the drops or mL.');
     if(kind==='pen')return T('Count individual pens, not doses or injection units.');
+    if(kind==='patch')return T('Count each patch, not the strength printed per hour.');
     if(kind==='tablet'&&caplet)return T('Caplets are counted as tablets. Use the number printed on the pack, not the strength in mg.');
     if(kind==='tablet')return T('Use the number of tablets printed on the pack, not the strength in mg.');
     if(kind==='piece')return T('Count every piece, for example each glove in the box.');
     if(kind==='box')return T('Count whole boxes only. Choose Pieces to count what is inside.');
     return T('Count one product and one pack size at a time.');
   }
-  function row(key,label){
+  function row(key,label,pick,more=''){
     const example={count:byRow?6:kind==='pen'?8:48,size:kind==='piece'?100:kind==='pen'?5:kind==='tablet'?28:10,groups:1,layers:1,extra:0,loose:0}[key];
     const ph=key==='count'||key==='size'?T('e.g. {n}',{n:example}):example;
-    const op={groups:'',extra:'+',loose:'+'}[key]??'×';
-    return '<div class="scRow"><span class="scOp" aria-hidden="true">'+op+'</span><label for="sc'+key+'">'+label+'</label><div class="scSteps" dir="ltr">'+
+    const op={groups:'',extra:'+',loose:'+',count:flat?'':'×'}[key]??'×';
+    return '<div class="scRow'+(pick?' scTerm':'')+'"><span class="scOp" aria-hidden="true">'+op+'</span>'+(pick?'<div class="scPick">'+pick+'</div>':'<label for="sc'+key+'">'+label+more+'</label>')+'<div class="scSteps" dir="ltr">'+
       '<button type="button" data-step="-1" aria-label="'+T('Decrease {x}',{x:label})+'">−</button>'+
-      '<input id="sc'+key+'" data-key="'+key+'" inputmode="numeric" type="text" pattern="[0-9٠-٩۰-۹]*" autocomplete="off" enterkeyhint="next" placeholder="'+ph+'" aria-describedby="scErr'+key+' scNote'+key+'">'+
+      '<input id="sc'+key+'" data-key="'+key+'" inputmode="numeric" type="text" pattern="[0-9٠-٩۰-۹]*" autocomplete="off" enterkeyhint="next" placeholder="'+ph+'"'+(pick?' aria-label="'+label+'"':'')+' aria-describedby="scErr'+key+' scNote'+key+'">'+
       '<button type="button" data-step="1" aria-label="'+T('Increase {x}',{x:label})+'">+</button></div>'+
       '<p class="scNote" id="scNote'+key+'"'+(note(key)?'':' hidden')+'>'+note(key)+'</p><span class="scError" id="scErr'+key+'" hidden></span></div>';
+  }
+  // The sum, one term per line: a number and what it counts, joined by ×. The first line says how
+  // the stock is packed (a menu), the last line what is counted (a menu). + Add level adds a level.
+  const ico=n=>'<svg class="i" aria-hidden="true"><use href="#i-'+n+'"/></svg>';
+  const menu=(id,label,options,value)=>'<span class="scSelect"><select id="sc'+id+'" aria-label="'+label+'">'+
+    options.map(([v,t])=>'<option value="'+v+'"'+(v===value?' selected':'')+'>'+t+'</option>').join('')+'</select>'+ico('chev-d')+'</span>';
+  const unitMenu=()=>menu('Unit',T('What are you counting?'),[...kinds.filter(([k])=>k!=='own'),['piece','Pieces (own item)'],['box','Boxes (own item)']].map(([k,t])=>[k,T(t)]),choice()==='own'?kind:choice());
+  const layoutMenu=()=>menu('Layout',T('How is it packed?'),[['cartons',T('Cartons')],['boxes',single()?named():T('Boxes')],['rows',T('Rows')]],layout());
+  const layered=()=>byRow&&(values.showLayers||!/^0*1?$/.test(StockMath.digits(values.layers).trim()));
+  function additions(){
+    const things=single()?named(false):L.ar?'العلب':'boxes';
+    if(byRow)return layered()?[]:[['layers',T('Layers: {x} stacked on top of each other',{x:things})]];
+    if(flat)return [['cartons',T('Cartons: the {x} came in shipping cartons',{x:things})],...(single()?[['rows',T('Shelf: rows × columns')]]:[])];
+    return [];
+  }
+  function terms(){
+    const S=single(),per=t=>'<small class="scPer">'+t+'</small>';
+    let html='';
+    if(flat&&S)html+=row('count',named(),unitMenu());
+    else{
+      html+=row(flat?'count':'groups',byRow?T('Rows'):flat?T('Boxes'):T('Shipping cartons'),layoutMenu());
+      if(byRow){
+        html+=row('count',T('Columns'));
+        if(layered())html+=row('layers',T('Layers (height)'),'','<button type="button" class="scDrop" id="scNoLayers" aria-label="'+T('Remove layers')+'">'+ico('x')+'</button>');
+        html+='<div class="scGapRow"><button id="scGaps" aria-haspopup="dialog"><span class="scGapText" role="status" aria-live="polite"><b id="scPacks"></b><span class="scGapLine"><small id="scGapLabel"></small><span id="scMini" dir="ltr" aria-hidden="true"></span></span></span>'+ico('chev-r')+'</button><button id="scRestore" hidden>'+T('Reset gaps')+'</button></div>';
+      }else if(!flat&&!S)html+=row('count',T('Boxes per carton'));
+      if(S&&!flat)html+=byRow?'<div class="scRow scTerm scUnitOnly"><span class="scOp" aria-hidden="true">=</span><div class="scPick">'+unitMenu()+per(T('one in each space'))+'</div></div>':row('count',T('{unit} per carton',{unit:named()}),unitMenu()+per(T('in each carton')));
+      if(!S)html+=row('size',T('{unit} per box',{unit:named()}),unitMenu()+per(T('in each box')));
+    }
+    html+='<div id="scSizes"></div>';
+    if(byRow&&!S)html+='<div class="scRow scRead" id="scOpenRow" hidden><span class="scOp" aria-hidden="true">+</span><span>'+T('In open packs')+'</span><b id="scOpenLeft"></b></div>';
+    const add=additions();
+    // Boxes alone need no loose boxes, and single items counted alone need nothing loose. A number
+    // already typed there is always shown, so nothing hidden is ever added to the total.
+    const loose=!(S&&flat)||!!values.loose;
+    if(expanded)html+='<div id="scExtras">'+(S||flat&&!values.extra?'':row('extra',T('Loose boxes')))+(loose?row('loose',T('Loose {unit}',{unit:named(false)})):'')+'</div>';
+    if(add.length||!expanded&&loose)html+='<div class="scMoreTerms">'+
+      (add.length?'<span class="scSelect scAddLevel">'+ico('plus')+'<select id="scAddLevel" aria-label="'+T('Add another number to multiply')+'"><option value="" selected disabled>'+T('Add another number to multiply')+'</option>'+add.map(([v,t])=>'<option value="'+v+'">'+t+'</option>').join('')+'</select></span>':'')+
+      (!expanded&&loose?'<button id="scExpand">'+ico('plus')+T(S||flat?'Loose {unit}':'Loose boxes or {unit}',{unit:named(false)})+'</button>':'')+'</div>';
+    return html;
   }
   // Redrawing removes the box being typed in, and the browser then reports it as left. By that
   // time `values` can already belong to another section or layout, so that report is ignored.
@@ -750,10 +799,8 @@ if(typeof document!=='undefined') (()=>{
   function draw(focus){
     panel.classList.remove('scTyping');
     const scroll=panel.scrollTop;
-    const selected=tile(),names=labels();
     drawing=true;
     panel.classList.toggle('scSetting',setup);
-    const ico=n=>'<svg class="i" aria-hidden="true"><use href="#i-'+n+'"/></svg>';
     panel.innerHTML='<div class="scHead"><button id="scBack" aria-label="'+T('Back to the count')+'">'+ico('chev-l')+'</button><h2 id="scTitle">'+T(setup?'What are you counting?':'Count stock')+'</h2>'+
       '<button id="scSums" data-calc aria-label="'+T('Calculator')+'">'+ico('calc')+'</button><details class="menu" id="scMore"><summary class="iconBtn" aria-label="'+T('More options')+'">'+ico('more')+'</summary><div class="menuList"><button id="scReset">'+ico('refresh')+T('Start over')+'</button><button id="scRemoveMenu" class="dangerItem" hidden>'+ico('trash')+'<span></span></button></div></details>'+
       '<button id="scHelp" aria-label="'+T('Help')+'">'+ico('help')+'</button><button id="scClose" aria-label="'+T('Close')+'">'+ico('x')+'</button></div>'+
@@ -761,20 +808,14 @@ if(typeof document!=='undefined') (()=>{
       // What is being counted: folded into one row, opened only when it is needed.
       '<div id="scSetup"'+(setup?'':' hidden')+'><div class="scIdentification"><label>'+T(own()?'Item name':'Medicine')+'<span class="scNameField"><input id="scName" type="text" dir="auto" list="scNames" maxlength="140" placeholder="'+T(own()?'e.g. Gloves':'Name or brand')+'" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false"><span id="scNameText" aria-hidden="true" dir="auto"></span></span></label><label>'+T(own()?'Size (optional)':'Strength')+'<input id="scStrength" type="text" maxlength="80" list="scStrengths" placeholder="'+T(own()?'e.g. Large':'e.g. 10/160 mg')+'" dir="auto" autocomplete="off" autocorrect="off" autocapitalize="'+(own()?'words':'off')+'" spellcheck="false"></label></div><datalist id="scNames"></datalist><datalist id="scStrengths"></datalist>'+
       '<div id="scVariantArea" hidden><label for="scVariant">'+T('Select product')+'</label><select id="scVariant"></select></div><div id="scChoices"></div>'+
-      '<div class="scKinds" role="group" aria-label="'+T('Counting unit')+'">'+main.map(k=>
-        '<button id="scMode'+k+'" data-mode="'+k+'" aria-pressed="'+(selected===k)+'">'+ico(tiles[k][1])+'<span>'+T(tiles[k][0])+'</span></button>').join('')+'</div>'+
-      (selected==='other'?'<div class="scOthers" role="group" aria-label="'+T('Kind of item')+'">'+others.map(k=>'<button id="scOther'+k+'" data-other="'+k+'" aria-pressed="'+(k==='own'?own():k===kind)+'">'+otherName(k)+'</button>').join('')+'</div>'+
-        (own()?'<div id="scMine" role="group" aria-label="'+T('Your items')+'" hidden></div><div id="scOwn"><span id="scOwnAsk">'+T('Count in')+'</span><div class="scGrouping" role="group" aria-labelledby="scOwnAsk">'+['piece','box'].map(k=>'<button id="scOther'+k+'" data-other="'+k+'" aria-pressed="'+(k===kind)+'">'+T(units[k][0])+'</button>').join('')+'</div></div>':''):'')+
+      '<div class="scKindPick"><label for="scKind">'+T('What are you counting?')+'</label><span class="scSelect">'+ico(kindIcon())+'<select id="scKind">'+
+        kinds.map(([k,name])=>'<option value="'+k+'"'+(k===choice()?' selected':'')+'>'+T(name)+'</option>').join('')+'</select>'+ico('chev-d')+'</span></div>'+
+      (own()?'<div id="scMine" role="group" aria-label="'+T('Your items')+'" hidden></div><div id="scOwn"><span id="scOwnAsk">'+T('Count in')+'</span><div class="scGrouping" role="group" aria-labelledby="scOwnAsk">'+['piece','box'].map(k=>'<button id="scOther'+k+'" data-other="'+k+'" aria-pressed="'+(k===kind)+'">'+T(units[k][0])+'</button>').join('')+'</div></div>':'')+
       '<p class="scHint">'+hint()+'</p><button id="scBegin">'+T(hasWork()?'Done':'Start counting')+'</button></div>'+
       '<div id="scCounting"'+(setup?' hidden':'')+'>'+
-      '<button id="scProduct"><span class="scTile">'+ico(own()?'box':tiles[selected][1])+'</span><span class="scWhat"><b></b><small></small></span><span class="scChange"></span></button>'+
+      '<button id="scProduct"><span class="scTile">'+ico(kindIcon())+'</span><span class="scWhat"><b></b><small></small></span><span class="scChange"></span></button>'+
       '<div id="scPlace" hidden><button id="scPrev" aria-label="'+T('Previous section')+'">'+ico('chev-l')+'</button><button id="scPick" aria-haspopup="dialog"><span><small id="scPlaceName"></small><b id="scPlaceSum"></b></span>'+ico('chev-d')+'</button><button id="scAfter" aria-label="'+T('Next section')+'">'+ico('chev-r')+'</button></div>'+
-      '<div class="scGrouping"><button id="scCartons" aria-pressed="'+!byRow+'">'+T('Cartons')+'</button><button id="scRows" aria-pressed="'+byRow+'">'+T('Shelf')+'</button></div>'+
-      '<div class="scCard">'+row('groups',names.groups)+row('count',names.count)+
-      (byRow?row('layers',T('Layers (height)'))+'<div class="scGapRow"><button id="scGaps" aria-haspopup="dialog"><span class="scGapText" role="status" aria-live="polite"><b id="scPacks"></b><span class="scGapLine"><small id="scGapLabel"></small><span id="scMini" dir="ltr" aria-hidden="true"></span></span></span>'+ico('chev-r')+'</button><button id="scRestore" hidden>'+T('Reset gaps')+'</button></div>':'')+
-      (single()?'':row('size',names.size))+'<div id="scSizes"></div>'+
-      (byRow&&!single()?'<div class="scRow scRead" id="scOpenRow" hidden><span class="scOp" aria-hidden="true">+</span><span>'+T('In open packs')+'</span><b id="scOpenLeft"></b></div>':'')+
-      (expanded?'<div id="scExtras">'+(single()?'':row('extra',names.extra))+row('loose',names.loose)+'</div>':'<button id="scExpand">'+ico('plus')+T(single()?'Loose {unit}':'Loose packs or {unit}',{unit:named(false)})+'</button>')+'</div>'+
+      '<div class="scCard">'+terms()+'</div>'+
       '<button id="scAdd">'+ico('plus')+T('Add section')+'</button></div></div>'+
       '<div class="scResult"><div role="status" aria-live="polite" aria-atomic="true"><div class="scTotal"><span>'+T('Total')+'</span> <strong id="scNumber"></strong></div><div id="scFormula" dir="ltr"></div><div id="scMessage"></div></div>'+
       '<div id="scAgain" hidden><span>'+T('Copied')+'.</span><button data-again>'+T('New count')+'</button></div>'+
@@ -835,6 +876,25 @@ if(typeof document!=='undefined') (()=>{
       else draw('Variant');
     };
     el('Strength').oninput=()=>{medStrength=el('Strength').value;variants();update()};
+    const pickKind=k=>{
+      if(k==='tablet'||k==='caplet'){const was=caplet;caplet=k==='caplet';if(kind!=='tablet')change('tablet',setup?'Kind':'Unit');else if(was!==caplet){trackProduct();draw(setup?'Kind':'Unit')}keep();return}
+      change(k==='own'?own()?kind:'piece':k,setup?'Kind':'Unit');
+    };
+    el('Kind').onchange=()=>pickKind(el('Kind').value);
+    if(el('Unit'))el('Unit').onchange=()=>pickKind(el('Unit').value);
+    if(el('AddLevel'))el('AddLevel').onchange=()=>{
+      const v=el('AddLevel').value;
+      if(v==='layers'){values.showLayers=true;draw('layers');return}
+      StockMath.switchLayout(values,layout(),v);byRow=v==='rows';flat=false;
+      draw(v==='rows'?'groups':'groups');
+    };
+    if(el('Layout'))el('Layout').onchange=()=>{
+      const to=el('Layout').value;if(to===layout())return;
+      StockMath.switchLayout(values,layout(),to);
+      byRow=to==='rows';flat=to==='boxes';
+      expanded=!!(values.extra||values.loose);
+      draw('Layout');
+    };
     panel.querySelectorAll('input[data-key]').forEach(field=>{field.value=values[field.dataset.key];field.onfocus=()=>TypeOver.arm(field)});
     // Items already in the ledger: one tap, so the same item is never typed in two ways.
     if(el('Mine')){
@@ -909,7 +969,7 @@ if(typeof document!=='undefined') (()=>{
     if(ready){
       // Same terms as the card above, so the sum can be read from top to bottom.
       if(byRow)formula=single()?fmt(capacity-n.gaps):fmt(capacity-n.gaps-n.open)+' × '+fmt(n.size)+(n.open?' + '+fmt(n.remaining):'');
-      else formula=[fmt(n.groups),fmt(n.count),...(single()?[]:[fmt(n.size)])].join(' × ');
+      else formula=[...(flat?[]:[fmt(n.groups)]),fmt(n.count),...(single()?[]:[fmt(n.size)])].join(' × ');
       if(n.extra)formula+=' + '+fmt(n.extra)+' × '+fmt(n.size);
       if(n.loose)formula+=' + '+fmt(n.loose);
     }
@@ -1016,7 +1076,7 @@ if(typeof document!=='undefined') (()=>{
   });
   function advance(done){
     const fields=visibleFields(),i=fields.indexOf(typing);
-    if(!done&&setup&&i===fields.length-1){showSetup(false);el('groups').focus();return} // From the strength straight to the first number.
+    if(!done&&setup&&i===fields.length-1){showSetup(false);(el('groups')||el('count')).focus();return} // From the strength straight to the first number.
     if(!done&&i>=0&&fields[i+1])fields[i+1].focus();
     else {typing?.blur();finishTyping()}
   }
@@ -1030,10 +1090,10 @@ if(typeof document!=='undefined') (()=>{
     const b=e.target.closest('button');
     if(el('More')?.open&&!e.target.closest('#scMore summary'))el('More').open=false;
     if(!b)return;
-    const {mode,step}=b.dataset;
+    const {step}=b.dataset;
     if(b.id==='scProduct'){showSetup(true);return}
     if(b.id==='scBack'){showSetup(false);return}
-    if(b.id==='scBegin'){const first=!hasWork();showSetup(false);if(first)el('groups').focus();return}
+    if(b.id==='scBegin'){const first=!hasWork();showSetup(false);if(first)(el('groups')||el('count')).focus();return}
     if(b.id==='scPick'){showList();return}
     if(b.id==='scPrev'||b.id==='scAfter'){navigate(currentSection+(b.id==='scPrev'?-1:1));const same=panel.querySelector('#'+b.id);(same.disabled?el('Pick'):same).focus({preventScroll:true});return}
     if(b.dataset.shut!==undefined){b.closest('dialog').close();return}
@@ -1043,34 +1103,26 @@ if(typeof document!=='undefined') (()=>{
     if(b.dataset.section!==undefined){navigate(+b.dataset.section);return}
     if(b.id==='scAdd'){
       if(sections.length>=12||totalFor(sections[currentSection])===undefined)return;
-      sections.push({values:{...fresh(),size:values.size},byRow});navigate(sections.length-1);return
+      sections.push({values:{...fresh(),size:values.size},byRow,flat});navigate(sections.length-1);return
     }
     if(b.id==='scRemoveMenu'){
       if(sections.length<2||!await ask(T('Remove section {n} from this count?',{n:currentSection+1}),T('Remove')))return;
       sections.splice(currentSection,1);navigate(Math.max(currentSection-1,0));return
     }
     if(b.dataset.other){const to=b.dataset.other==='own'?own()?kind:'piece':b.dataset.other;change(to,'Other'+b.dataset.other);return}
-    if(mode){if(mode==='other'&&tile()==='other')return;if(mode==='caplet'||mode==='tablet'){const was=caplet;caplet=mode==='caplet';if(kind!=='tablet')change('tablet','Mode'+mode);else if(was!==caplet){trackProduct();draw('Mode'+mode)}keep();return}change(mode==='other'?'piece':mode,'Mode'+mode);return}
     if(step){
       const field=b.parentElement.querySelector('input'),k=field.dataset.key;
       const x=Number(StockMath.digits(field.value).trim()||(k==='groups'||k==='layers'?1:0));
       values[k]=field.value=String(x+Number(step));update();return;
     }
     if(b.id==='scGaps'){editGaps();return}
+    if(b.id==='scNoLayers'){values.layers='1';values.showLayers=false;draw('count');return}
     if(b.id==='scRestore'){
       if(!await ask(T('Mark every position in this section as full?'),T('Reset map')))return;
       Object.assign(values,{shape:'',positions:new Set(),open:new Map(),openDrafts:new Map(),openInfo:new Map()});update();return;
     }
     if(b.id==='scHelp'){PharmacyGuide.open(byRow?'shelf':'cartons');return}
     if(b.id==='scClose')panel.close();
-    if(b.id==='scRows'||b.id==='scCartons'){
-      const next=b.id==='scRows';
-      if(next===byRow)return;
-      StockMath.switchLayout(values,next);
-      byRow=next;
-      draw(byRow?'Rows':'Cartons');
-      return;
-    }
     if(b.id==='scLog'&&latest!==null){
       const v=chosen(),form=v?.kind==='unit'&&kind==='unit'?'':kind==='tablet'&&caplet?'Caplet':U.formOf(v,kind);
       const name=v?.title||medName.trim();
@@ -1096,7 +1148,7 @@ if(typeof document!=='undefined') (()=>{
     sections=[];currentSection=0;
     medicine=d||null;medName=d?.title||'';medStrength='';originalName=U.normText(medName);
     variant=d&&![277,313].includes(d.id)?String(d.id):'';
-    kind=chosen()?.kind||(d?StockMath.suggest(d.form):'tablet');caplet=kind==='tablet'&&/caplet/i.test(d?.form||'');byRow=false;values=fresh();expanded=false;
+    kind=chosen()?.kind||(d?StockMath.suggest(d.form):'tablet');caplet=kind==='tablet'&&/caplet/i.test(d?.form||'');byRow=false;flat=false;values=fresh();expanded=false;
   }
   function open(d,edit=false){
     if(panel.open)return;
