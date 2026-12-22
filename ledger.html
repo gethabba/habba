@@ -29,6 +29,7 @@
 <button id="eraseAll" class="dangerItem"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg>Erase all data</button>
 </div></details></div>
 <div id="notice" role="status" tabindex="-1">Loading stock cards…</div>
+<div id="nextStep" hidden></div>
 <section id="uncertain" hidden><strong>Save not yet confirmed</strong><p id="pendingText"></p><button class="primary" id="retrySave">Check and retry</button></section>
 <button class="plainBtn" id="returnReview" hidden>Resume stock review</button>
 <div id="ledgerView">
@@ -37,21 +38,21 @@
 <div id="watchReview" hidden><div class="watchTop"><strong id="watchLabel"></strong><select aria-label="Expiry window" id="expiryDays"><option value="30">Within 30 days</option><option value="60">Within 60 days</option><option value="90" selected>Within 90 days</option><option value="180">Within 180 days</option><option value="365">Within a year</option></select><button class="textBtn" id="dismissWatch">Close</button></div>
 <div id="watchList"></div></div></section>
 <div class="seg tabsL" role="group" aria-label="Ledger view"><button id="cards" aria-pressed="true">Stock cards</button><button id="historyBtn" aria-pressed="false">History</button></div>
-<div class="findL"><label class="searchBox"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="match" aria-label="Search stock" placeholder="Name or strength"></label><select id="filter" aria-label="Entry type" hidden><option value="">All entries</option></select></div>
-<div id="scope" hidden><button class="textBtn" id="all"><svg class="i" aria-hidden="true"><use href="#i-chev-l"/></svg>All items</button><span id="scopeName" hidden></span></div>
+<div class="findL"><label class="searchBox"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="match" dir="auto" aria-label="Search stock" placeholder="Name or strength"></label><select id="filter" aria-label="Entry type" hidden><option value="">All entries</option></select></div>
+<div id="scope" hidden><button class="textBtn" id="all"><svg class="i" aria-hidden="true"><use href="#i-chev-l"/></svg><span id="allText">Stock cards</span></button><span id="scopeName" hidden></span></div>
 <div id="sheet"></div>
 </div>
 <section id="paperView" hidden aria-label="Paper">
 <div class="seg" role="group" aria-label="Paper lines"><button id="paperTodo" aria-pressed="true">To copy</button><button id="paperCopied" aria-pressed="false">Copied</button></div>
-<p class="paperHelp">Mark a line only after you write it in the paper register. Copying, printing and exporting never mark a line. 10 seconds after you mark a line, it is deleted from this phone; the balance stays.</p>
+<p class="paperHelp">The paper register is the official record. Mark a line only after you write it there. 10 seconds later it is deleted from this phone; the balance stays.</p>
 <div id="paperItems"></div>
 <div id="paperDoneList" hidden></div>
-<div id="paperUndo" class="toast" role="status" hidden><span id="paperUndoText"></span><button id="paperUndoBtn">Undo</button></div>
+<div id="paperUndo" class="toast" role="status" hidden><span id="paperUndoText"></span><b id="paperSecs" aria-hidden="true" hidden></b><button id="paperUndoBtn">Undo</button></div>
 </section>
 <p class="bookFoot">Times are Kuwait time. Personal notes only. Do not enter patient details.</p>
 <p class="bookLinks"><button type="button" class="textBtn" id="footTerms">Terms and conditions</button><button type="button" class="textBtn" id="footPrivacy">Privacy policy</button></p>
 </main>
-<div class="dock" id="ledgerDock"><button class="outline" id="receive" disabled><svg class="i" aria-hidden="true"><use href="#i-in"/></svg>Receive</button><button class="outline" id="newEntry" disabled><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>New entry</button></div>
+<div class="dock" id="ledgerDock"><button class="outline" id="receive" disabled><svg class="i" aria-hidden="true"><use href="#i-in"/></svg>Receive</button><button class="outline" id="useStock" disabled><svg class="i" aria-hidden="true"><use href="#i-out"/></svg>Used</button><button class="outline" id="newEntry" disabled><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>New entry</button><button class="primary" id="countHere" hidden><svg class="i" aria-hidden="true"><use href="#i-capsule"/></svg>Count</button></div>
 <nav class="tabbar" aria-label="Main"><button class="scLaunch" data-stock id="countNav"><svg class="i" aria-hidden="true"><use href="#i-capsule"/></svg>Count</button><button id="ledgerNav" aria-current="page"><svg class="i" aria-hidden="true"><use href="#i-list"/></svg>Ledger</button><button id="paperTab"><svg class="i" aria-hidden="true"><use href="#i-page"/></svg>Paper<b id="paperCount" class="countBadge" hidden></b></button></nav>
 <dialog id="editor" aria-labelledby="editTitle">
 <div class="editHead"><h2 id="editTitle">New entry</h2><button type="button" class="iconBtn" id="cancel" aria-label="Close entry"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
@@ -59,6 +60,7 @@
 <div id="entryContent">
 <section id="calcCard" hidden aria-label="What you counted"><div class="ccHead"><b id="ccTitle"></b><button type="button" id="editCalc">Edit</button></div><div id="ccLines"></div><div class="ccTotal"><span>Total</span><strong id="ccTotal"></strong></div></section>
 <div id="fromCalc" hidden></div>
+<p id="cardLine" hidden><span id="cardLineText"></span><button type="button" class="textBtn" id="cardLineChange">Change</button></p>
 <div id="calcIntent" hidden>
 <strong>Record as</strong>
 <div class="intentPair" role="group" aria-label="What did you count?">
@@ -82,10 +84,12 @@
 <div class="double" id="unitRow"><label>Stock unit<select id="unit"></select></label><label><span id="qLabel">Stock received</span><input id="quantity" required inputmode="numeric" maxlength="16" autocomplete="off" placeholder="Quantity"></label></div>
 <p id="confirmCard" hidden></p>
 <div class="review" aria-live="polite"><div>Balance now <b id="before"></b></div><div>Balance after <b id="after"></b></div><span id="diff" hidden></span></div>
+<div id="recon" hidden></div>
+<div id="whyWrap" hidden><strong id="whyAsk">Why is it different? (optional)</strong><div id="whyChips" class="whyChips"></div></div>
+<label id="countReason" hidden><span id="noteLabel">Count note (optional)</span><input id="comment" dir="auto" autocomplete="off" maxlength="180" placeholder="Reason for the difference or recount"></label>
 <p id="explanation"></p>
 <label id="ackWrap" hidden><input type="checkbox" id="ack"><span id="ackText"></span></label>
 <label id="verifyWrap" hidden><input type="checkbox" id="verifyProduct"><span id="verifyText"></span></label>
-<label id="countReason" hidden>Count note (optional)<input id="comment" dir="auto" autocomplete="off" maxlength="180" placeholder="Reason for the difference or recount"></label>
 <details id="optional"><summary>Batch, expiry and reference</summary>
 <div class="double"><label>Batch number<input id="batch" dir="auto" maxlength="60" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"></label><label>Expiry date<input type="date" id="expiry"></label></div>
 <label>Receipt or document reference<input id="ref" dir="auto" maxlength="100" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></label></details>

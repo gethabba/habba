@@ -5,7 +5,7 @@ const HabbaBackup=(()=>{
   const stock=['seq','token','item','name','strength','form','unit','kind','quantity','delta','balance','prior','reversed','batch','expiry','ref','note','actor','stamp'];
   const limits=['item','minimum','reorder'],paper=['id','token','seq','copied','prior','stamp'];
   const tables={stock:[stock,'seq'],stock_limits:[limits,'item'],paper_status:[paper,'id']};
-  const units=['tablet','pen','tube','drops','capsule','vial','ampoule','sachet','bottle','inhaler','unit','piece','box'];
+  const units=['tablet','pen','tube','drops','capsule','vial','ampoule','sachet','bottle','inhaler','patch','unit','piece','box'];
   const bad=()=>{throw Error('This file is not a complete Habba backup. Nothing was changed.')};
   async function make(conn){
     const out={app:'Habba',type:'backup',version,made:new Date().toISOString()};

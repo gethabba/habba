@@ -303,3 +303,99 @@ body{background:var(--page)}
 .bookLinks{display:flex;flex-wrap:wrap;gap:0 18px;margin:2px 0 0;margin-inline-start:-4px}
 .bookLinks .textBtn{min-height:44px;font-size:.9rem}
 @media print{.bookLinks{display:none}}
+
+/* On a stock card: count this medicine. */
+.countCard{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:50px;margin:12px 0 4px;font-weight:650}
+.countCard svg.i{width:22px;height:22px}
+
+/* Fewer taps: three actions in the dock, the next step after a save, a search that stays in view. */
+.dock{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.dock button{padding-inline:6px;gap:6px;overflow:hidden;text-overflow:ellipsis}
+#nextStep{margin:-6px 0 12px}
+#nextStep button{width:100%;min-height:48px;font-weight:650}
+.findL{position:sticky;top:0;z-index:5;background:var(--page);padding-block:6px;margin-bottom:4px}
+.toast{overflow:hidden}
+.toast.drain::after{content:'';position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--page);opacity:.55;transform-origin:left;animation:toastDrain 10s linear forwards}
+[dir=rtl] .toast.drain::after{transform-origin:right}
+@keyframes toastDrain{to{transform:scaleX(0)}}
+@media(prefers-reduced-motion:reduce){.toast.drain::after{display:none}}
+@media print{#nextStep{display:none!important}}
+.dock button{white-space:nowrap;font-size:.96rem}
+@media(max-width:430px){.dock #newEntry svg{display:none}}
+
+/* Reconciling a count: the ledger and the count as two bars, the difference in words. */
+#editor.compared .review{display:none}
+#recon{display:grid;gap:12px;padding:14px;border-radius:14px;background:var(--surface);margin-bottom:10px}
+#recon.match{background:var(--selected)}
+#recon.short{background:var(--danger-bg)}
+#recon.over{background:var(--warn-bg)}
+.reconHead{display:flex;align-items:center;gap:10px}
+.reconHead .i{flex:none;width:28px;height:28px}
+.reconHead b{display:block;font-size:1.25rem;line-height:1.2}
+.reconHead small{display:block;font-size:.88rem;color:var(--text-2)}
+#recon.match .reconHead{color:var(--primary)}
+#recon.short .reconHead b,#recon.short .reconHead .i{color:var(--danger-ink)}
+#recon.over .reconHead b,#recon.over .reconHead .i{color:var(--warn-ink)}
+.reconBars{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 10px;align-items:center;font-size:.92rem}
+.reconBars i{display:block;height:14px;border-radius:7px;background:var(--page);overflow:hidden}
+.reconBars u{display:block;height:100%;border-radius:7px;background:var(--text-2);opacity:.55;text-decoration:none}
+.reconBars u.mine{background:var(--primary);opacity:1}
+#recon.short .reconBars u.mine{background:var(--danger-ink)}
+#recon.over .reconBars u.mine{background:var(--warn-ink)}
+.reconBars b{font-size:1.05rem;font-variant-numeric:tabular-nums;text-align:end}
+#recon #recount{min-height:46px;background:var(--page)}
+#whyWrap{display:grid;gap:8px;margin:4px 0 10px}
+.whyChips{display:flex;flex-wrap:wrap;gap:8px}
+.whyChips button{min-height:44px;padding:8px 14px;border:1px solid var(--edge);border-radius:999px;background:var(--page);font-size:.95rem}
+.whyChips button[aria-pressed=true]{background:var(--selected);border:2px solid var(--primary);color:var(--primary);font-weight:650}
+/* A stock-take in progress. */
+.roundBar{display:grid;gap:8px;padding:12px 14px;margin-bottom:10px;border-radius:14px;background:var(--surface)}
+.roundTop{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.roundTop button{min-height:44px;padding-inline:14px;white-space:nowrap}
+.roundBar i{display:block;height:8px;border-radius:4px;background:var(--page);overflow:hidden}
+.roundBar u{display:block;height:100%;border-radius:4px;background:var(--primary)}
+.roundBar small{color:var(--text-2);font-size:.88rem}
+.roundBar.all{background:var(--selected);color:var(--primary)}
+.roundBar.all .i{width:24px;height:24px}
+.countedTag{display:inline-flex;align-items:center;gap:3px;margin-inline-end:8px;font-style:normal;font-weight:650;color:var(--primary)}
+.countedTag .i{width:14px;height:14px}
+@media print{.roundBar,#recon,#whyWrap{display:none!important}}
+
+.cMain small .countedTag{display:flex;margin:0 0 1px}
+
+/* The time left to undo, as a number. */
+#paperSecs{flex:none;min-width:44px;padding:4px 8px;border-radius:999px;background:var(--page);color:var(--text);font-size:1rem;font-variant-numeric:tabular-nums;text-align:center}
+.toast button{min-height:44px}
+#empty #firstCount{display:inline-flex;align-items:center;gap:8px}
+#empty #openBalance{display:block;margin:12px auto 0}
+
+#cardLine{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px;padding:10px 12px;border-radius:12px;background:var(--surface);font-weight:600}
+#cardLine .textBtn{flex:none;font-weight:500}
+.reconActs{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:8px}
+.reconActs button{min-height:46px;background:var(--page)}
+
+/* A stock card as its own page. */
+.cardPage :is(.tabsL,.findL,#watch){display:none}
+.cardPage #scope{margin:-4px 0 6px}
+.cardPage .productHead{margin:0 0 10px}
+.cardDel{display:block;margin:18px auto 0}
+#nextStep button{width:100%;min-height:52px}
+.cardRow .cMain small:empty{display:none}
+
+#editor.unanswered :is(.review,#optional){display:none}
+#cardLine{padding:8px 12px;font-size:.96rem}
+#scopeChoice{scroll-margin-top:8px}
+#recon .reconActs button{min-height:44px;padding-inline:8px;font-size:.95rem}
+#recon .reconActs svg{display:none}
+.whyChips{gap:6px}
+/* The saved line stays whole above the bottom bar on the card page. */
+.cardPage .balancePanel{padding:10px 16px;margin-bottom:4px}
+.cardPage #scope .textBtn{min-height:40px}
+
+#whyWrap:not([hidden])+#countReason #noteLabel{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#whyWrap:not([hidden])+#countReason{margin-top:6px}
+#whyWrap .whyChips{display:grid;grid-template-columns:1fr 1fr}
+#whyWrap .whyChips button{min-height:44px;padding:4px 8px;font-size:.93rem;line-height:1.15;white-space:normal}
+
+.pWhy{margin:6px 0 0;color:var(--text-2);font-size:.92rem;text-align:center}
+.paperItem .pFirst{width:100%}

@@ -55,8 +55,8 @@ const HabbaWeb=(()=>{
   const when=s=>new Date(s).toLocaleDateString(L.ar?'ar-u-nu-latn':'en-GB',{day:'numeric',month:'long',year:'numeric'});
   const $=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
   let bar;
-  function say(message,{error=false,acts=[]}={}){
-    bar?.remove();bar=$('div',{id:'webBar',className:error?'error':''},$('p',{textContent:message}));bar.setAttribute('role','status');
+  function say(message,{error=false,acts=[],line=false}={}){
+    bar?.remove();bar=$('div',{id:'webBar',className:error?'error':line?'line':''},$('p',{textContent:message}));bar.setAttribute('role','status');
     if(acts.length)bar.append($('div',{},...acts.map(([text,work],i)=>$('button',{type:'button',className:i?'textBtn':'primary',textContent:text,onclick:work}))));
     document.getElementById('notice').before(bar);
   }
@@ -120,7 +120,7 @@ const HabbaWeb=(()=>{
       else if(!get('lost'))put('had',null);
       if(get('lost')){say(T('Your earlier entries are no longer in this browser. If you have a backup file, restore it.'),{error:true,acts:[[T('Restore a backup'),restore],[T('Start again'),()=>{put('lost',null);put('had',null);bar?.remove()}]]});return}
       if(!d.stock.length||last?.mark===mark(d)||later>Date.now()&&later<=Date.now()+3*day||(last?Math.abs(Date.now()-last.at)<7*day:d.stock.length<5))return;
-      say(T('Your entries are only in this browser. Back them up.'),{acts:[[T('Back up'),()=>{bar?.remove();backup()}],[T('Later'),()=>{put('later',Date.now()+3*day);bar?.remove()}]]});
+      say(T('Entries not backed up.'),{line:true,acts:[[T('Back up'),()=>{bar?.remove();backup()}],[T('Later'),()=>{put('later',Date.now()+3*day);bar?.remove()}]]});
     }catch(e){
       if(damaged(e))say(T('Habba cannot read the entries in this browser. Restore a backup file to continue.'),{error:true,acts:[[T('Restore a backup'),restore]]});
       else say(T('This browser does not allow Habba to save. Leave private browsing, or use another browser.'),{error:true});
@@ -134,9 +134,16 @@ const HabbaWeb=(()=>{
   function menu(){
     const item=(text,i,work)=>{const b=$('button',{type:'button',className:'webLine'});b.innerHTML=icon(i);b.append(T(text));b.onclick=()=>{document.getElementById('moreMenu').open=false;work()};return b};
     const before=document.getElementById('csv');
-    before.before(item('Back up','i-export',backup),item('Restore a backup','i-in',restore));
+    // Backup first in the menu, with when the last one was made.
+    const save=item('Back up','i-export',backup),when=$('small',{className:'webSub'});save.append(when);
+    const said=()=>{const at=get('backup')?.at;when.textContent=at?T('Last backup: {when}',{when:L.ar?L.date(new Date(at+3*3600000).toISOString().slice(0,10),false):new Date(at).toLocaleDateString('en-GB',{timeZone:'Asia/Kuwait',day:'numeric',month:'short'})}):T('No backup yet')};
+    said();document.getElementById('moreMenu').addEventListener('toggle',said);
+    before.parentElement.prepend(save,item('Restore a backup','i-in',restore));
     if(!installed()&&phone)before.before(item('Add to Home Screen','i-plus',howto));
     HabbaHowto.logo(document.querySelector('.pageHead .brand'),howto);
+    // Before erasing, offer a backup (it can be restored), not the CSV export (it cannot).
+    const copy=document.getElementById('eraseExport');
+    if(copy){copy.lastChild.textContent=T('Back up first');addEventListener('click',e=>{if(e.target.closest?.('#eraseExport')){e.stopImmediatePropagation();backup()}},true)}
   }
   PharmacyPrivacy.sections.unshift(['This website',['The website keeps your entries in your own browser, on your own device. They are not sent to the developer or to the website.','A backup file holds all your entries. You choose where it goes, and the privacy rules of that app or service then apply.','Your browser can delete the entries of a website, for example when you clear its data or do not open it for a long time.','The company that hosts the website can see technical details of a visit, such as your internet address, as with any website.','What this policy says about Android, iPhone and deleting the app describes the phone app.']]);
   if(document.getElementById('ledgerMain')){

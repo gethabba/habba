@@ -44,8 +44,10 @@ async function paper(db,owner,d){
    return row.seq===d.seq&&row.copied===copied?{saved:true,id:row.id}:{error:'This action was already used for another entry. Refresh before continuing.'};
  };
  const old=await replay();if(old)return old;
- const entry=await db.prepare('SELECT stamp FROM stock WHERE owner=? AND seq=?').bind(owner,d.seq).first();
+ const entry=await db.prepare('SELECT stamp,actor FROM stock WHERE owner=? AND seq=?').bind(owner,d.seq).first();
  if(!entry||other(entry,d))return {error:'Entry not found.'};
+ // The earlier lines are on paper and gone from the phone: this line cannot go back to be copied again.
+ if(!copied&&entry.actor===carried)return {error:'This line carries the balance forward from paper. To correct the balance, record a count.'};
  const last=await db.prepare('SELECT id,copied FROM paper_status WHERE owner=? AND seq=? ORDER BY id DESC LIMIT 1').bind(owner,d.seq).first();
  if((last?.copied??0)===copied)return {saved:true,unchanged:true};
  try{

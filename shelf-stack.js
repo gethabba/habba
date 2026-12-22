@@ -277,6 +277,14 @@
       root.replaceChildren();
     };
   }
+  // A still picture of the same stack, for the count screen. Read-only, like the full view.
+  function picture(canvas,rows,cols,layers,positions,opened){
+    const model=snapshot(rows,cols,layers,positions,opened);
+    const buffers=Array.from({length:model.open.size?3:2},()=>document.createElement('canvas'));
+    const seen=render(canvas,model,{isolate:0,separate:false,angle:32,tilt:32,pan:1},buffers);
+    for(const b of buffers)b.width=b.height=1;
+    return seen?{hidden:seen.hidden,missing:model.empty.length-model.left.reduce((a,b)=>a+b,0),open:model.open.size}:null;
+  }
   if(typeof module!=='undefined'&&module.exports)module.exports={snapshot,layerCount,camera,render,concealed};
-  else window.PharmacyStack={mount};
+  else window.PharmacyStack={mount,picture};
 })();

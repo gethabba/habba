@@ -609,3 +609,87 @@ input.typeOver{background:var(--selected)!important}
 /* Quieter extras */
 #stockDialog #scAdd{border:0;min-height:44px;margin:4px 0 8px;font-size:.95rem}
 #stockDialog #scProduct small:empty{display:none}
+
+/* How it is packed: picture tiles for the first choice, a small bar once it is made. */
+#stockDialog .scQ{font-size:1.02rem;font-weight:650}
+#stockDialog .scStep>:is(.scChips,.scTiles){grid-column:1/-1}
+#stockDialog .scChips{display:flex;flex-wrap:wrap;gap:8px}
+#stockDialog .scChips button{min-height:46px;padding:0 16px;border:1px solid var(--edge);border-radius:23px;background:var(--page);color:var(--text);font-weight:600;font-size:1rem}
+#stockDialog .scChips button[aria-pressed=true]{background:var(--selected);border-color:var(--primary);color:var(--primary)}
+#stockDialog .scTiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#stockDialog .scTiles button{display:grid;justify-items:start;align-content:start;gap:3px;text-align:start;min-height:118px;padding:12px;border:1px solid var(--edge);border-radius:16px;background:var(--page);color:var(--text)}
+#stockDialog .scTiles svg{width:62px;height:45px;color:var(--primary);margin-bottom:3px}
+#stockDialog .scTiles b{font-size:1.06rem;font-weight:700}
+#stockDialog .scTiles small{font-size:.84rem;color:var(--text-2);line-height:1.3;font-weight:500}
+#stockDialog :is(.scTiles,.scChips,.scPacking) button:active{background:var(--selected)}
+@media(hover:hover){#stockDialog :is(.scTiles,.scChips,.scPacking) button:hover{border-color:var(--primary)}}
+#stockDialog .scPacking{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;margin:10px 0 8px}
+#stockDialog .scPacking button{display:grid;justify-items:center;gap:1px;min-height:60px;padding:6px 2px 5px;border:1px solid var(--line);border-radius:12px;background:var(--page);color:var(--text-2);font-size:.8rem;font-weight:600;overflow-wrap:anywhere}
+#stockDialog .scPacking svg{width:36px;height:26px}
+#stockDialog .scPacking button[aria-pressed=true]{background:var(--selected);border-color:var(--primary);color:var(--primary)}
+#stockDialog .scSame{margin:10px 0 0;padding:9px 12px;border-radius:12px;background:var(--surface);color:var(--text);font-size:.92rem;font-weight:550}
+#scYours{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+#scYours span{flex:1 0 100%;font-weight:600;color:var(--text)}
+#stockDialog #scYours button{border:1px solid var(--edge);border-radius:12px;min-height:44px;padding:6px 14px;font-weight:600;color:var(--primary);overflow-wrap:anywhere;max-width:100%;text-align:start}
+[dir=rtl] #stockDialog .scTiles svg,[dir=rtl] #stockDialog .scPacking svg{transform:none}
+
+/* The shelf as typed, in 3D, on the count itself. */
+#stockDialog .scTag{display:inline-flex;align-items:center;gap:4px;margin-top:4px;padding:3px 8px;border-radius:10px;background:var(--selected);color:var(--primary);font-size:.76rem;font-weight:700;font-style:normal}
+#stockDialog .scTag svg.i{width:14px;height:14px}
+#stockDialog .scLive{border-bottom:1px solid var(--line);background:var(--surface)}
+#stockDialog #scLiveOpen{position:relative;display:block;width:100%;padding:0;border-radius:0;background:none}
+#stockDialog #scLiveCanvas{display:block;width:100%;height:clamp(150px,44vw,210px)}
+#stockDialog #scLiveOpen .scTag{position:absolute;top:8px;inset-inline-end:10px;margin:0;background:var(--page);border:1px solid var(--line)}
+#stockDialog .scLiveBig #scLiveCanvas{display:none}
+#stockDialog .scLiveBig #scLiveOpen{min-height:44px}
+#stockDialog .scLiveBig #scLiveOpen .scTag{position:static;margin:10px 12px 0}
+#stockDialog #scLiveNote{margin:0;padding:2px 12px 10px;font-size:.86rem;color:var(--text-2);text-align:center}
+#stockDialog #scLiveNote.scLiveWarn{color:var(--missing-ink,var(--text));font-weight:650}
+#stockDialog .scTiles button{position:relative}
+#stockDialog .scTiles .scTag{position:absolute;top:10px;inset-inline-end:10px;margin:0}
+
+/* Open pack: strips are tapped off, the same way as missing packs on the shelf. */
+#packDialog .packAsk{display:flex;align-items:center;gap:8px;margin:0}
+#packDialog .packNo{flex:none;display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--primary);color:var(--on-primary);font-size:.85rem;font-weight:700}
+#packDialog #packStrip,#packDialog #packTake,#packDialog #packDirect{display:grid;gap:10px}
+#packDialog [hidden]{display:none!important}
+#packDialog .packChips [data-other]{flex:1.4 1 0;font-size:.95rem}
+#packDialog #packTiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:8px}
+#packDialog .packTile{min-height:78px;padding:7px 6px;border:0;border-radius:10px;background:var(--full);color:var(--full-ink);display:grid}
+#packDialog .packTile i{display:block;border-radius:6px;opacity:.6;background:radial-gradient(circle,currentColor 0 4px,transparent 4.6px) center/15px 16px space}
+#packDialog #packTitle:focus{outline:none}
+#packDialog .packTile[aria-pressed=true]{background:var(--missing);color:var(--missing-ink);outline:1.5px dashed var(--missing-ink);outline-offset:-2px}
+#packDialog .packTile[aria-pressed=true] i{background:none;opacity:1;display:grid;place-items:center}
+#packDialog .packTile[aria-pressed=true] i::before{content:'×';font-style:normal;font-size:1.7rem;line-height:1}
+#packDialog .packTile:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+/* The way in to the map of missing and opened packs reads as a button. */
+#stockDialog #scGaps{border-style:solid;border-color:var(--primary)}
+#stockDialog #scGapLabel{display:inline-block;padding:5px 10px;border-radius:999px;background:var(--selected);color:var(--primary);font-weight:650;font-size:.92rem}
+#stockDialog .scGapWarning #scGapLabel{background:none;padding:0}
+#stockDialog #scGaps:disabled #scGapLabel{background:none;padding:0}
+
+/* A strip is drawn with as many tablets as it holds. */
+#packDialog .packTile i{background:none;opacity:1;display:grid;grid-template-columns:repeat(2,auto);justify-content:center;align-content:center;gap:4px 6px}
+#packDialog .packTile i s{width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.6;text-decoration:none}
+#packDialog .packTile i.packSmall{gap:2px 5px}
+#packDialog .packTile i.packSmall s{width:5px;height:5px}
+#packDialog .packTile i.packNum{display:grid;place-items:center;font-style:normal;font-weight:700;font-size:1.05rem}
+#packDialog .packTile[aria-pressed=true] i{display:grid;grid-template-columns:none;place-items:center}
+#packDialog .packTile[aria-pressed=true] i s{display:none}
+#packDialog .packTile[aria-pressed=true] i.packNum{font-size:0}
+#packDialog .packTile{min-height:92px}
+
+#stockDialog #scKeyboard .scGo{background:var(--primary);color:var(--on-primary);font-weight:650}
+#stockDialog .scLink{justify-self:start;margin-top:8px;padding:6px 2px;background:none;border:0;color:var(--primary);text-decoration:underline;text-underline-offset:4px;font-size:.95rem}
+
+/* Opened boxes in Boxes and Cartons. */
+#scOpenBoxes{display:grid;gap:8px;margin-top:10px}
+#stockDialog #scOpenBox{display:flex;align-items:center;justify-content:center;gap:8px;min-height:50px;border:1.5px dashed var(--line-strong,var(--line));border-radius:12px;background:none;color:var(--primary);font-weight:600}
+#stockDialog .scOpened{display:flex;align-items:center;gap:8px}
+#stockDialog .scOpened [data-openbox]{flex:1;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:50px;padding:6px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);text-align:start}
+#stockDialog .scOpened [data-openbox] b{font-variant-numeric:tabular-nums}
+#stockDialog .scOpened .scDrop{flex:none;width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:50%;background:none;color:var(--text-2)}
+.scOpenHint{margin:0;color:var(--danger-ink,#8f2a1c);font-size:.93rem}
+#stockDialog .scOpened [data-openbox]{font-size:1rem;line-height:1.2}
+#stockDialog .scOpened [data-openbox] span{font-weight:500}
+#stockDialog .scOpened [data-openbox] b{font-size:1.05rem;white-space:nowrap}
