@@ -28,12 +28,14 @@ function when(s){
 }
 const icon=(n,label='')=>'<svg class="i"'+(label?' role="img" aria-label="'+label+'"':' aria-hidden="true"')+'><use href="#i-'+n+'"/></svg>';
 const kindIcon={receipt:'in',opening:'opening',count:'count',issue:'out',reversal:'reversal'};
-const unitIcon=r=>r.unit==='tablet'?(/caplet/i.test(r.form)?'caplet':'tablet'):({capsule:'capsule',pen:'pen',tube:'tube',drops:'drop',patch:'patch',piece:'box',box:'box'}[r.unit]||'other');
+const unitIcon=r=>r.unit==='tablet'?(/caplet/i.test(r.form)?'caplet':'tablet'):({capsule:'capsule',pen:'pen',tube:'tube',drops:'drop',patch:'patch',piece:'box',box:'box',vial:'vial',ampoule:'ampoule',bottle:'bottle',sachet:'sachet',inhaler:'inhaler'}[r.unit]||'item');
 const plural=(n,one,many)=>num(n)+' '+(n===1?one:many);
-const movements=each({receipt:'Stock received',opening:'Opening balance',count:'Physical count',issue:'Stock issued',reversal:'Reversal'});
+const movements=each({receipt:'Received',opening:'Opening balance',count:'Physical count',issue:'Used',reversal:'Reversal'});
+// The form opened by a button carries that button's word.
+const titles=each({receipt:'Receive',issue:'Used'});
 // A line that stands for earlier lines now only on the paper register (see fold in the ledger code).
 const isCarried=r=>r.actor==='Carried forward',moveOf=r=>isCarried(r)?T('Balance kept'):movements[r.kind];
-const labels=each({receipt:'Record receipt',opening:'Set opening balance',count:'Record count',issue:'Record issue',reversal:'Confirm reversal'});
+const labels=each({receipt:'Save',opening:'Save',count:'Save',issue:'Save',reversal:'Confirm reversal'});
 // Long lists are drawn in parts. Export and print always have every line.
 const part=150;let shown=part,drawnDay='';
 const more=(total,n)=>total>n?'<button class="textBtn showMore" data-more="1">'+T('Show more ({n} left)',{n:num(total-n)})+'</button>':'';
@@ -50,7 +52,13 @@ const before=r=>r.balance-r.delta;
 const firstCount=r=>r.kind==='count'&&!r.prior;
 const firstNote=()=>T('First count of this medicine. It starts the card.');
 const labelFor=name=>{const m=meds.filter(d=>d.title===name);return m.length===1?StockMath.itemName(m[0]):name};
-const pendingRows=()=>rows.filter(r=>!paperState.get(r.seq)?.copied);
+// Lines to copy, grouped by medicine: the medicine touched last comes first, and inside it the oldest line first,
+// which is the order they are copied in.
+const pendingRows=()=>{
+ const list=rows.filter(r=>!paperState.get(r.seq)?.copied),last=new Map();
+ for(const r of list)last.set(r.item,Math.max(last.get(r.item)||0,r.seq));
+ return list.sort((a,b)=>last.get(b.item)-last.get(a.item)||a.seq-b.seq);
+};
 // Lines of one medicine are copied oldest first, as a paper stock card is written. A marked line is then always
 // next to the lines already on paper, so it leaves the phone when its 10 seconds are over.
 const firstWaiting=r=>rows.find(x=>x.item===r.item&&!paperState.get(x.seq)?.copied);
@@ -199,8 +207,8 @@ function paperCard(r){
    '<button class="outline pCopy pFirst" data-first="'+firstWaiting(r).seq+'">'+T('Copy {n} first',{n:L.ref(firstWaiting(r).seq)})+'</button><p class="pWhy">'+T('Lines of one medicine are copied oldest first.')+'</p>')+'</article>';
 }
 function paperRow(r,attrs,extra=''){
- const count=r.kind==='count';
- return '<'+(attrs?'button '+attrs:'div')+' class="pRow"><span class="eIco">'+icon(kindIcon[r.kind])+'</span><span class="grow"><b>'+L.ref(r.seq)+' '+moveOf(r)+'</b><span>'+text(L.product(labelFor(r.name),r.strength))+'</span>'+extra+'</span><span class="eQty num">'+(count?num(r.quantity):signed(r.delta))+'</span>'+(attrs?icon('chev-d'):'')+'</'+(attrs?'button':'div')+'>';
+ const count=r.kind==='count',diff=count&&!firstCount(r)?r.quantity-before(r):0;
+ return '<'+(attrs?'button '+attrs:'div')+' class="pRow"><span class="eIco">'+icon(kindIcon[r.kind])+'</span><span class="grow"><b>'+L.ref(r.seq)+' '+moveOf(r)+'</b><span>'+text(L.product(labelFor(r.name),r.strength))+'</span>'+extra+'</span><span class="eQty num">'+(count?num(r.quantity):signed(r.delta))+(diff?'<small class="pDiff neg">'+signed(diff)+'</small>':'')+'</span>'+(attrs?icon('chev-d'):'')+'</'+(attrs?'button':'div')+'>';
 }
 function renderPaper(pending){
  // A balance kept from paper is not a line to copy: it is not listed or counted here.
@@ -213,7 +221,8 @@ function renderPaper(pending){
  else{
   focusAt=Math.max(0,Math.min(focusAt,pending.length-1));
   const upTo=Math.max(shown,focusAt+1);
-  $('paperItems').innerHTML=pending.slice(0,upTo).map((r,i)=>paperAll||i===focusAt?paperCard(r):paperRow(r,'data-focus="'+i+'" aria-label="'+text(T('Line {n}, {kind}, {item}, {qty}. Show in full',{n:L.ref(r.seq),kind:lower(moveOf(r)),item:L.product(labelFor(r.name),r.strength),qty:r.kind==='count'?T('{n} counted',{n:num(r.quantity)}):signed(r.delta)}))+'"')).join('')+more(pending.length,upTo)+
+  const groups=new Set(pending.map(r=>r.item)).size,head=(r,i)=>groups>1&&(!i||pending[i-1].item!==r.item)?'<h3 class="pGroup">'+text(L.product(labelFor(r.name),r.strength))+'<small>'+T(pending.filter(x=>x.item===r.item).length===1?'1 line':'{n} lines',{n:pending.filter(x=>x.item===r.item).length})+'</small></h3>':'';
+  $('paperItems').innerHTML=pending.slice(0,upTo).map((r,i)=>head(r,i)+(paperAll||i===focusAt?paperCard(r):paperRow(r,'data-focus="'+i+'" aria-label="'+text(T('Line {n}, {kind}, {item}, {qty}. Show in full',{n:L.ref(r.seq),kind:lower(moveOf(r)),item:L.product(labelFor(r.name),r.strength),qty:r.kind==='count'?T('{n} counted',{n:num(r.quantity)})+(r.quantity-before(r)&&!firstCount(r)?L.sep+T('difference {d}',{d:signed(r.quantity-before(r))}):''):signed(r.delta)}))+'"'))).join('')+more(pending.length,upTo)+
    (pending.length>1?'<button class="textBtn paperAll" data-all="1">'+T(paperAll?'Show one line at a time':'Show all lines in full')+'</button>':'');
  }
  const recent=done.sort((a,b)=>paperState.get(b.seq).lastId-paperState.get(a.seq).lastId).slice(0,30);
@@ -316,8 +325,25 @@ function roundBar(){
   (all?icon('check'):'<button class="primary" data-round="'+r.next.seq+'">'+icon('capsule')+T('Count next')+'</button>')+'</div>'+
   '<i><u style="width:'+Math.round(r.done.length/r.list.length*100)+'%"></u></i>'+(all?'':'<small>'+text(T('Next: {x}',{x:display(r.next)}))+'</small>')+'</div>';
 }
+// A count that was started and not saved: which medicine it is, and whether it waits in the count or at the review.
+function unfinished(){
+ if(S.read('pending'))return null;
+ const ta=S.read('tally'),dr=S.read('draft');
+ if(ta)return {name:ta.name||'',strength:ta.strength||'',item:ta.cardItem||'',review:true};
+ if(dr)return {name:(dr.medName||'').trim(),strength:(dr.medStrength||'').trim(),item:dr.startedFrom?.item||'',review:false};
+ return null;
+}
+const waitsOn=(u,c)=>!!u&&(u.item?u.item===c.item:!!u.name&&U.normText(u.name)===U.normText(c.name)&&u.strength===c.strength);
+let waiting=null;
+function syncReturn(){
+ waiting=unfinished();
+ const x=waiting?.name?L.product(waiting.name,waiting.strength):'';
+ $('returnReview').textContent=x?T('Resume review of {x}',{x}):T('Resume stock review');
+ $('returnCount').hidden=!waiting||waiting.review||$('editor').open;
+ $('returnCount').textContent=x?T('Resume count of {x}',{x}):T('Resume unfinished count');
+}
 function cardRow(c){
- return '<div class="swipe" data-line="'+c.seq+'"><button class="cardRow" data-card="'+c.seq+'" aria-label="'+text(T('{card}. Balance {n} {unit}. Last entry {when}',{card:L.iso(c.name)+L.sep+subtitle(c),n:num(c.balance),unit:unitOf(c,c.balance),when:lower(when(c.stamp))}))+'"><span class="eIco">'+icon(unitIcon(c))+'</span><span class="cMain"><b>'+text(c.name)+'</b><span>'+text(subtitle(c))+'</span>'+(!own(c)&&S.counted(c)===today()?'<small><em class="countedTag">'+icon('check')+T('Counted today')+'</em></small>':'')+'</span><span class="cBal num"><b>'+num(c.balance)+'</b><small>'+text(unitOf(c,c.balance))+'</small></span>'+icon('chev-r')+'</button></div>';
+ return '<div class="swipe" data-line="'+c.seq+'"><button class="cardRow" data-card="'+c.seq+'" aria-label="'+text(T('{card}. Balance {n} {unit}. Last entry {when}',{card:L.iso(c.name)+L.sep+subtitle(c),n:num(c.balance),unit:unitOf(c,c.balance),when:lower(when(c.stamp))}))+'"><span class="eIco">'+icon(unitIcon(c))+'</span><span class="cMain"><b>'+text(c.name)+'</b><span>'+text(subtitle(c))+'</span>'+(waitsOn(waiting,c)?'<small><em class="waitTag">'+T(waiting.review?'Count not saved yet':'Unfinished count')+'</em></small>':!own(c)&&S.counted(c)===today()?'<small><em class="countedTag">'+icon('check')+T('Counted today')+'</em></small>':'')+'</span><span class="cBal num"><b>'+num(c.balance)+'</b><small>'+text(unitOf(c,c.balance))+'</small></span>'+icon('chev-r')+'</button></div>';
 }
 function scopeHead(c){
  const rule=rules.get(c.item);
@@ -336,6 +362,7 @@ function printTable(list){
  }).join('')+'</tbody></table>';
 }
 function render(){
+ syncReturn();
  const pending=pendingRows();
  $('paperCount').hidden=!pending.length;$('paperCount').textContent=pending.length;
  $('paperTab').setAttribute('aria-label',T(pending.length===1?'Paper, {n} line to copy':'Paper, {n} lines to copy',{n:num(pending.length)}));
@@ -353,11 +380,13 @@ function render(){
  $('ledgerView').classList.toggle('cardPage',!!card);$('allText').textContent=T(backToCards?'Stock cards':'History');
  $('newEntry').hidden=!!card;$('countHere').hidden=!card;
  const list=log?filtered().reverse():cardList().filter(matches);
+ // A name typed in History is usually a question about the balance: the card answers it before the entries.
+ const found=log&&!card&&$('match').value.trim()?cardList().filter(matches).slice(0,3):[];
  $('paper').disabled=$('csv').disabled=!list.length;
  if(!list.length){
-  $('sheet').innerHTML=(card?scopeHead(card)+cardFoot(card):'')+(rows.length&&!card?'<div id="empty"><h2>'+T('No matching entries')+'</h2><button class="outline" id="clearSearch">'+T('Clear search')+'</button></div>':'<div id="empty"><h2>'+T('No stock recorded yet')+'</h2><p>'+T('Count a medicine on the shelf. The count becomes its first balance.')+'</p><button class="primary" id="firstCount">'+icon('capsule')+T('Count your first medicine')+'</button><button class="textBtn" id="openBalance">'+T('Type a balance from the register')+'</button></div>');return;
+  $('sheet').innerHTML=(card?scopeHead(card)+cardFoot(card):'')+(rows.length&&!card?'<div id="empty"><h2>'+T('No matching entries')+'</h2><button class="outline" id="clearSearch">'+T('Clear search')+'</button></div>':'<div id="empty"><h2>'+T('No stock recorded yet')+'</h2><p>'+T('Count a medicine on the shelf. The count becomes its first balance.')+'</p><button class="primary" id="firstCount">'+icon('capsule')+T('Count your first medicine')+'</button><button class="textBtn" id="openBalance">'+T('Type a balance from the register')+'</button><button class="wordsLink" id="wordsLink">'+T('What do these words mean?')+'</button></div>');return;
  }
- $('sheet').innerHTML=(card?scopeHead(card):'')+(log?'<div class="entries">'+list.slice(0,shown).map(r=>entryRow(r,!card)).join('')+'</div>'+more(list.length,shown):roundBar()+'<div class="cards">'+list.map(cardRow).join('')+'</div>')+'<p class="swipeHint">'+T(log?'Swipe an entry left to delete it.':'Swipe a card left to delete it.')+'</p>'+(card?cardFoot(card):'');
+ $('sheet').innerHTML=(card?scopeHead(card):'')+(log?(found.length?'<div class="cards found">'+found.map(cardRow).join('')+'</div>':'')+'<div class="entries">'+list.slice(0,shown).map(r=>entryRow(r,!card)).join('')+'</div>'+more(list.length,shown):roundBar()+'<div class="cards">'+list.map(cardRow).join('')+'</div>')+'<p class="swipeHint">'+T(log?'Swipe an entry left to delete it.':'Swipe a card left to delete it.')+'</p>'+(card?cardFoot(card):'');
 }
 let keepNotice=false;
 function switchTo(history,card=''){
@@ -395,6 +424,7 @@ $('sheet').onclick=$('watchList').onclick=e=>{
  if(b.dataset.drop)return askRemove(Number(b.dataset.drop),true);
  if(b.id==='openBalance')return open('opening');
  if(b.id==='firstCount')return $('countNav').click();
+ if(b.id==='wordsLink')return PharmacyGuide.open('words');
  if(b.id==='clearSearch')return switchTo(log);
  const r=rows.find(x=>x.seq===Number(b.dataset.card||b.dataset.add||b.dataset.reverse||b.dataset.limit||b.dataset.recount||b.dataset.shelf||b.dataset.round));if(!r)return;
  if(b.dataset.shelf)return window.countStockCard?.(cards.get(r.item));
@@ -552,13 +582,13 @@ function open(type,card,transfer=null,orig=null,short=false){
  $('quantity').value=reverse?.quantity??draft?.quantity??'';$('quantity').disabled=!!reverse||!!draft;
  // Opened for one card and one kind of entry: nothing to choose, only the quantity to type.
  const brief=short&&!!card&&!transfer&&!orig;
- $('typeWrap').hidden=!!draft||brief;if(brief)$('knownWrap').hidden=true;$('calcIntent').hidden=!draft||fixed;
+ $('typeWrap').hidden=!!draft||brief||short&&!transfer&&!orig;if(brief)$('knownWrap').hidden=true;$('calcIntent').hidden=!draft||fixed;
  $('unit').disabled=!!card||!!draft;
  if(draft){
    const last=S.read('review');
    if(last?.draftId===draft.draftId&&last?.draftId&&last.signature===JSON.stringify([draft.name,draft.strength,draft.form,draft.unit,draft.variant])){
      if(['receipt','count'].includes(last.action))$('movement').value=last.action;
-     coverage=last.coverage||'';
+     coverage=last.coverage==='full'&&last.quantity===draft.quantity?'full':'';
      for(const f of reviewFields)$(f).value=last[f]||'';
      if(last.product){
        const previous=draft.fromCard&&cardOf(draft)||resolveCard(last.product);
@@ -568,6 +598,8 @@ function open(type,card,transfer=null,orig=null,short=false){
        lockCard();$('unit').disabled=true;
      }
    }
+   // After "No, only part" it is still a count. Whether it is all the stock is asked again.
+   else if(last?.draftId===draft.draftId&&last?.draftId&&last.action==='count'&&last.coverage==='partial')$('movement').value='count';
  }
  $('reason').hidden=!reverse;$('note').required=!!reverse;
  $('optional').hidden=!!reverse;$('optional').open=false;$('problem').textContent='';
@@ -588,9 +620,11 @@ function open(type,card,transfer=null,orig=null,short=false){
  if(brief)$('quantity').focus();
 }
 const amount=(r,n)=>(n<0?L.ltr(num(n)):num(n))+' '+unitOf(r,n);
-function editCalculation(){
+// next: "No, only part" was answered, so the count opens on a new place and keeps the name typed here.
+function editCalculation(next){
  if(!draft||saving||S.read('pending'))return;
- $('editor').close();$('returnReview').hidden=true;window.editStockCalculation();
+ const opts=next===true?{next:true,name:$('drug').value.trim(),strength:$('strength').value.trim()}:undefined;
+ $('editor').close();$('returnReview').hidden=true;window.editStockCalculation(opts);
 }
 $('editCalc').onclick=editCalculation;
 // On a count from a card, Change only switches between a count and a delivery. It never offers another medicine.
@@ -632,7 +666,7 @@ function preview(){
  for(const b of document.querySelectorAll('[data-intent]'))b.setAttribute('aria-pressed',String(b.dataset.intent===k));
  for(const b of document.querySelectorAll('[data-coverage]'))b.setAttribute('aria-pressed',String(b.dataset.coverage===coverage));
  if(draft&&!saving&&draft.draftId&&S.read('draft')?.draftId===draft.draftId){
-   S.write('review',{draftId:draft.draftId,action:k,coverage,product:{...d,variant:selectedVariant},
+   S.write('review',{draftId:draft.draftId,action:k,coverage,quantity:draft.quantity,product:{...d,variant:selectedVariant},
      signature:JSON.stringify([draft.name,draft.strength,draft.form,draft.unit,draft.variant]),...Object.fromEntries(reviewFields.map(f=>[f,$(f).value]))});
  }
  const allowed=Number.isSafeInteger(q)&&(q>0||q===0&&['opening','count','reversal'].includes(k));
@@ -645,11 +679,17 @@ function preview(){
  // Own items match without spaces, so "Glove S" finds the card "Gloves". Name that card and ask.
  const loose=s=>String(s||'').trim().replace(/\s+/g,' ').toLowerCase(),typed=draft?.name||d.name;
  const alike=prev&&own(d)&&!reverse&&U.normText(typed)===U.normText(prev.name)&&loose(typed)!==loose(prev.name);
- const approval=[alike?T('Add this to your card {x}. For a different item, change the name.',{x:display(prev)}):'',counted?T('Reverse {n} even though count {m} later confirmed {q}.',{n:L.ref(reverse.seq),m:L.ref(counted.seq),q:say(counted.quantity)}):'',repeated?T('Record a separate delivery despite matching receipt {n} ({q}).',{n:L.ref(repeated.seq),q:num(repeated.quantity)}):''].filter(Boolean).join(' ');
+ // The same delivery typed twice: no reference, same quantity, same card, same day. And a quantity far out of proportion.
+ const again=k==='receipt'&&!reverse&&!clean($('ref').value)&&allowed&&rows.findLast(r=>r.item===item&&r.kind==='receipt'&&!voids.has(r.seq)&&r.quantity===q&&kuwaitDay(new Date(r.stamp))===today());
+ const peak=k==='receipt'&&prev?rows.reduce((m,r)=>r.item===item&&!voids.has(r.seq)?Math.max(m,r.quantity||0,r.balance||0):m,0):0;
+ const huge=allowed&&!reverse&&q>0&&(k==='receipt'&&prev?peak>0&&q>=peak*10:!prev&&q>=1000000);
+ const approval=[alike?T('Add this to your card {x}. For a different item, change the name.',{x:display(prev)}):'',counted?T('Reverse {n} even though count {m} later confirmed {q}.',{n:L.ref(reverse.seq),m:L.ref(counted.seq),q:say(counted.quantity)}):'',repeated?T('Record a separate delivery despite matching receipt {n} ({q}).',{n:L.ref(repeated.seq),q:num(repeated.quantity)}):'',
+   again&&!repeated?T('This card already has a delivery of {q} today ({n}). This one is a second delivery.',{q:say(q),n:L.ref(again.seq)}):'',
+   huge?T(prev?'{q} is at least 10 times anything recorded on this card. The number is correct.':'{q} is a very large number. It is correct.',{q:say(q)}):''].filter(Boolean).join(' ');
  const check=JSON.stringify([approval,item,prev?.seq,q,k]);
  if(check!==ackKey){$('ack').checked=false;ackKey=check}
  $('ackWrap').hidden=!approval;$('ackText').textContent=approval;
- $('editTitle').textContent=movements[k]||T('Review stock');$('qLabel').textContent=reverse?T('Original quantity'):k==='count'?T('Quantity counted'):movements[k]||T('Quantity');
+ $('editTitle').textContent=titles[k]||movements[k]||T('Review stock');$('qLabel').textContent=reverse?T('Original quantity'):k==='count'?T('Quantity counted'):k==='receipt'?T('Quantity received'):k==='issue'?T('Quantity used'):movements[k]||T('Quantity');
  $('before').textContent=say(base);$('after').textContent=k&&!partial&&allowed&&Number.isSafeInteger(next)?say(next):'';
  const gap=k==='count'&&coverage&&!partial&&allowed&&prev?q-base:0;$('diff').hidden=!gap;$('diff').textContent=gap?signed(gap):'';
  // A full count against a card: the two numbers side by side, as bars, with the difference in words.
@@ -688,10 +728,11 @@ function preview(){
  $('verifyWrap').hidden=!draft||!k||partial||k==='count'&&!coverage;
  $('verifyText').textContent=(movedDuring?T('Stock changed or the starting balance is unknown. Recheck this count.')+' ':'')+
    (draft?.needsCheck?T('Product changed. Recheck the pack size and extras.')+' ':'')+
+   (draft?.sizeChange?T('Pack size changed: {a} at the last count, {b} now.',draft.sizeChange)+' ':'')+
    (sizes?T('I verified the product and quantity, {sizes} per pack.',{sizes}):T('I verified the product and quantity.'));
- const msg=reverse&&!$('note').value.trim()?'Write the reason for the reversal.':!k?'Choose Physical count or Stock received.':k==='count'&&!coverage?'Answer whether this is all your stock.':partial?'Section subtotal only. No difference or balance change will be logged.':draft?.requireForm&&(!d.form||U.normText(d.form)==='other')?'Enter the dosage form printed on the pack.':!selected&&same.length>1?'Multiple matching cards. Select the correct stock card.':invalidVariant?'Select the product form or brand.':!selected&&U.conflict(v,d.strength)?'Check strength. This matches another product option.':wrongForm||(!selected&&v&&v.kind!=='unit'&&d.unit!==v.kind)?'The unit or dosage form does not match the selected product.':!reverse&&!own(d)&&U.placeholder(d.strength)?'Enter the strength on the pack.':exists?'This stock card already has movements. Choose Stock received for a delivery.':raw&&!allowed?'Enter a valid whole quantity.':next<0?'Insufficient stock. This would create a negative balance.':allowed&&!Number.isSafeInteger(next)?'Result exceeds the allowed quantity.':draft&&d.unit!==draft.unit?'The unit differs from the calculator. Check the stock card.':'';
+ const msg=reverse&&!$('note').value.trim()?'Write the reason for the reversal.':!k?'Choose Physical count or Received.':k==='count'&&!coverage?'Answer whether this is all your stock.':partial?'Section subtotal only. No difference or balance change will be logged.':draft?.requireForm&&(!d.form||U.normText(d.form)==='other')?'Enter the dosage form printed on the pack.':!selected&&same.length>1?'Multiple matching cards. Select the correct stock card.':invalidVariant?'Select the product form or brand.':!selected&&U.conflict(v,d.strength)?'Check strength. This matches another product option.':wrongForm||(!selected&&v&&v.kind!=='unit'&&d.unit!==v.kind)?'The unit or dosage form does not match the selected product.':!reverse&&!own(d)&&U.placeholder(d.strength)?'Enter the strength on the pack.':exists?'This stock card already has movements. Choose Stock received for a delivery.':raw&&!allowed?'Enter a valid whole quantity.':next<0?'Insufficient stock. This would create a negative balance.':allowed&&!Number.isSafeInteger(next)?'Result exceeds the allowed quantity.':draft&&d.unit!==draft.unit?'The unit differs from the calculator. Check the stock card.':'';
  $('explanation').textContent=(msg?T(msg):k==='count'?!allowed?T('The balance will be set to what you counted.'):!prev?T('This starts the card at {q}.',{q:say(q)}):q===base?T('The count matches. The balance stays {q}.',{q:say(base)}):T('The balance will change from {a} to {q}. Difference: {d}.',{a:num(base),q:say(q),d:signed(q-base)+' '+unitOf(d,Math.abs(q-base))}):T(k==='receipt'?'Only enter newly delivered stock.':k==='opening'?'Enter existing stock once, before the first receipt.':reverse?'A correction is added. The original entry stays on the log.':'This quantity will be deducted from the balance.'))+(repeated?' '+T('This reference and batch already appear on this card. Check for a duplicate.'):'')+(draft&&!msg&&allowed&&!$('verifyProduct').checked&&(!approval||$('ack').checked)?' '+T('Tick the box below to save.'):'');
- $('post').textContent=saving?T('Saving…'):partial&&draft?T('Continue counting'):labels[k]||T('Choose an action');
+ $('post').textContent=saving?T('Saving…'):partial&&draft?T('Count the next place'):labels[k]||T('Choose an action');
  $('post').disabled=saving||!!msg||!allowed||!!approval&&!$('ack').checked||!!draft&&!$('verifyProduct').checked||needWhy;
  if(partial&&draft)$('post').disabled=saving;
  $('editForm').noValidate=!!(partial&&draft);
@@ -705,6 +746,10 @@ $('editForm').onchange=e=>{if(e.target===$('movement'))coverage='';preview()};
 $('cancel').onclick=$('discard').onclick=()=>{if(!saving)$('editor').close()};
 $('editor').oncancel=e=>{if(saving)e.preventDefault()};
 $('editor').addEventListener('close',()=>{$('returnReview').hidden=!S.read('tally')||!!S.read('pending')});
+$('paperWords').onclick=()=>PharmacyGuide.open('words');
+$('returnCount').onclick=()=>window.editStockCalculation?.();
+// The count sheet closes without a new page: the list then shows what is unfinished.
+document.addEventListener('close',e=>{if(e.target.id==='stockDialog'&&ready&&!$('editor').open)render()},true);
 $('returnReview').onclick=()=>{
  const transfer=S.read('tally');
  if(!transfer){$('returnReview').hidden=true;return}
@@ -735,12 +780,13 @@ async function confirmed(p,seq){
  if(p.draftId&&S.read('draft')?.draftId===p.draftId){
    if(p.sizes?.length)S.pack(d,p.sizes);
    if(p.layout)S.shape(d,p.layout);
+   if(p.strip)S.strip(d,p.strip);
    S.reset();
  }
  if(p.legacy)S.reset();
  S.clear('pending');pendingView(null);draft=null;
  $('editor').close();
- const ok=await reload(T({receipt:'Delivery saved, {n}.',opening:'Balance saved, {n}.',count:'Count saved, {n}.',reversal:'Reversal saved, {n}.',issue:'Use saved, {n}.'}[d.kind],{n:L.ref(seq)}));
+ const ok=await reload(T({receipt:'Received, {n}.',opening:'Balance saved, {n}.',count:'Count saved, {n}.',reversal:'Reversal saved, {n}.',issue:'Used, {n}.'}[d.kind],{n:L.ref(seq)}));
  if(ok){
   backToCards=true;keepNotice=true;switchTo(true,rows.find(r=>r.seq===seq)?.item||key(d));scrollTo(0,0);$('notice').focus({preventScroll:true});
   const ref=d.ref||'';
@@ -790,13 +836,13 @@ $('editForm').addEventListener('keydown',e=>{
 for(const id of ['editForm','limitForm'])$(id).querySelector('.editActions').addEventListener('mousedown',e=>e.preventDefault());
 $('editForm').onsubmit=async e=>{
  e.preventDefault();if(saving||!ready||S.read('pending'))return;
- if(draft&&$('movement').value==='count'&&coverage==='partial'){editCalculation();return}
+ if(draft&&$('movement').value==='count'&&coverage==='partial'){editCalculation(true);return}
  const d=preview();if($('post').disabled)return;
  if(!d.name||!d.strength&&!own(d)||!d.form||reverse&&!d.note){$('problem').textContent=T('Complete all required fields.');return}
  if(draft&&draft.draftId!==S.read('draft')?.draftId){$('problem').textContent=T('Count changed. Reopen the calculator.');return}
  // The terms are accepted when Habba opens. Asked here only if that did not happen.
  if(!PharmacyTerms.accepted()&&!await PharmacyTerms.gate())return;
- const p={payload:d,draftId:draft?.draftId,sizes:draft?.sizes,layout:draft?.layout,legacy:!!draft&&!draft.draftId};
+ const p={payload:d,draftId:draft?.draftId,sizes:draft?.sizes,strip:draft?.strip,layout:draft?.layout,legacy:!!draft&&!draft.draftId};
  if(!S.write('pending',p)){$('problem').textContent=T('Enable tab storage before saving.');return}
  await submitSaved(p);
 };
@@ -823,6 +869,7 @@ function exportRows(records){
  if(window.PharmacyPhone){PharmacyPhone.share(name,file).catch(()=>notice(T('Could not open the share screen. Nothing was exported.'),true));return}
  const url=URL.createObjectURL(new Blob([file],{type:'text/csv;charset=utf-8'}));
  const link=document.createElement('a');link.href=url;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),15000);
+ notice(T(records.length===1?'1 entry exported to {file}.':'{n} entries exported to {file}.',{n:num(records.length),file:L.iso?L.iso(name):name}));
 }
 async function start(){
  let erased=false;try{erased=!!sessionStorage.getItem('erased');sessionStorage.removeItem('erased')}catch{}

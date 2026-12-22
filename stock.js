@@ -249,7 +249,7 @@ const StockSession=(()=>{
   // nothing more from this page. Language, appearance and the tutorial mark stay.
   function wipe(){
     wiped=true;
-    try{for(const k of kept)sessionStorage.removeItem('personal-'+k);for(const k of Object.keys(localStorage))if(k.startsWith('personal-pack:')||k.startsWith('personal-shape:')||k.startsWith('personal-counted:'))localStorage.removeItem(k)}catch{}
+    try{for(const k of kept)sessionStorage.removeItem('personal-'+k);for(const k of Object.keys(localStorage))if(k.startsWith('personal-pack:')||k.startsWith('personal-shape:')||k.startsWith('personal-counted:')||k.startsWith('personal-strip:'))localStorage.removeItem(k)}catch{}
   }
   function pack(product,sizes){
     if(!product.name||!product.strength&&!PharmacyUnits.own(product.unit)||!product.form)return [];
@@ -262,7 +262,7 @@ const StockSession=(()=>{
     return [];
   }
   // A deleted card leaves no remembered pack size behind.
-  function forget(product){try{for(const k of ['pack','shape','counted'])localStorage.removeItem('personal-'+k+':'+PharmacyUnits.key(product))}catch{}}
+  function forget(product){try{for(const k of ['pack','shape','counted','strip'])localStorage.removeItem('personal-'+k+':'+PharmacyUnits.key(product))}catch{}}
   // How a medicine was packed at its last saved count: cartons, boxes, rows or each. Never the numbers counted.
   function shape(product,layout){
     if(!product.name||!product.strength&&!PharmacyUnits.own(product.unit)||!product.form)return '';
@@ -273,6 +273,16 @@ const StockSession=(()=>{
     }catch{}
     return '';
   }
+  // The strip size of a medicine at its last saved count. Never how many strips were there.
+  function strip(product,per){
+    if(!product.name||!product.strength&&!PharmacyUnits.own(product.unit)||!product.form)return 0;
+    try{
+      const key='personal-strip:'+PharmacyUnits.key(product);
+      if(per){if(Number.isInteger(per)&&per>0&&per<=9999)localStorage.setItem(key,String(per));return per}
+      const v=Number(localStorage.getItem(key));return Number.isInteger(v)&&v>0&&v<=9999?v:0;
+    }catch{}
+    return 0;
+  }
   // The day a medicine was last counted in full, for the progress of a stock-take. Never what was counted.
   function counted(product,day){
     try{
@@ -282,7 +292,7 @@ const StockSession=(()=>{
     }catch{}
     return '';
   }
-  return {shape,counted,forget,encode,decode,read,write,clear,reset,wipe,pack,ready,get durable(){return durable}};
+  return {shape,counted,strip,forget,encode,decode,read,write,clear,reset,wipe,pack,ready,get durable(){return durable}};
 })();
 if(typeof document!=='undefined') (()=>{
   const panel=document.createElement('dialog');
@@ -299,10 +309,10 @@ if(typeof document!=='undefined') (()=>{
   // changes. Own item (gloves and so on) is then counted in pieces or in boxes.
   const kinds=[['tablet','Tablets'],['capsule','Capsules'],['caplet','Caplets'],['pen','Pens'],['patch','Patches'],['tube','Tubes'],['drops','Eye drops'],
     ['vial','Vials'],['ampoule','Ampoules'],['sachet','Sachets'],['bottle','Bottles'],['inhaler','Inhalers'],['unit','Other medicine'],['own','Own item']];
-  const icons={tablet:'tablet',capsule:'capsule',pen:'pen',tube:'tube',drops:'drop',patch:'patch',piece:'box',box:'box'};
+  const icons={tablet:'tablet',capsule:'capsule',pen:'pen',tube:'tube',drops:'drop',patch:'patch',piece:'box',box:'box',vial:'vial',ampoule:'ampoule',bottle:'bottle',sachet:'sachet',inhaler:'inhaler'};
   const own=()=>U.own(kind);
   const choice=()=>!kindSet?'':kind==='tablet'&&caplet?'caplet':own()?'own':kind;
-  const kindIcon=()=>!kindSet?'count':kind==='tablet'&&caplet?'caplet':icons[kind]||'other';
+  const kindIcon=()=>!kindSet?'count':kind==='tablet'&&caplet?'caplet':icons[kind]||'item';
   // The packing menu. Single items (tubes, bottles) have no units inside, so their carton holds them directly.
   // 'each' is for medicines that do come in boxes but are counted one at a time (single ampoules, pens).
   const layoutOf=(row,isFlat,v)=>row?'rows':isFlat?(v.each&&!single()?'each':'boxes'):'cartons';
@@ -354,7 +364,7 @@ if(typeof document!=='undefined') (()=>{
       if(draftId===id&&working&&Number.isSafeInteger(d.revision)){baseline=d.revision;keep()}
     }).catch(()=>{});
   }
-  function restore(s){
+  function restore(s,opts=null){
     ({draftId,started,baseline,needsCheck,priorProduct,kind,sections,currentSection,expanded,variant,medName,medStrength,originalName}=s);caplet=kind==='tablet'&&!!s.caplet;
     medicine=catalog.find(d=>d.id===s.medicineId)||null;
     startedFrom=s.startedFrom?.item?s.startedFrom:null;sameAsLast=!!s.sameAsLast;given=s.given||'';
@@ -364,6 +374,20 @@ if(typeof document!=='undefined') (()=>{
     ({values,byRow}=sections[currentSection]);flat=!byRow&&!!sections[currentSection].flat;
     S.clear('tally');working=true;draw();panel.scrollTop=0;
     if(s.grid)editGaps(s.grid);
+    if(opts?.next)nextPlace(opts);
+  }
+  // A section in which nothing was typed. Only such a section may ever be dropped without asking.
+  const untouched=s=>{const v=s.values;return totalFor(s)===undefined&&!v.count&&!v.extra&&!v.loose&&!v.positions?.size&&!v.open?.size&&!v.openBoxes?.length&&v.groups==='1'&&v.layers==='1'};
+  const counted=()=>sections.length>1?sections.filter(s=>!untouched(s)):sections;
+  // After "No, only part": what is counted stays, and a new empty section is ready for the next place.
+  function nextPlace(opts){
+    if(!medName.trim()&&opts.name){medName=opts.name;medStrength=opts.strength||'';originalName=U.normText(medName)}
+    const empty=sections.findIndex(untouched);
+    if(empty>=0&&sections.length>1)navigate(empty);
+    else if(incomplete()<0&&sections.length<12){const last=sections[sections.length-1];sections.push({values:{...fresh(),size:last.values.each?'':last.values.size},byRow:last.byRow,flat:last.flat});navigate(sections.length-1)}
+    else{draw();return}
+    el('Message').textContent=T('Section {n} is kept. Count the next place here.',{n:sections.length-1});
+    firstField()?.focus({preventScroll:true});
   }
   let sections=[],currentSection=0,variant='',originalName='';
   const totalFor=section=>StockMath.calculate(kind,section.values).total;
@@ -461,7 +485,7 @@ if(typeof document!=='undefined') (()=>{
   let opened,info=new Map(),opening=false,openLimit=0,draft,view,gridRows,gridCols,height,capacity,historyMaps,redoMaps;
   const itemWord=n=>single()?unitName(n):L.ar?L.noun('pack',n):n===1n?'pack':'packs';
   function gapTitle(){
-    return single()?T('Missing {unit}',{unit:named(false)}):T('Missing packs');
+    return single()?T('Missing {unit}',{unit:named(false)}):T('Missing or opened packs');
   }
   function layerLabel(z){
     return !z?T('All layers'):T(z===1?'Layer {z}, bottom':z===height?'Layer {z}, top':'Layer {z}',{z});
@@ -475,7 +499,7 @@ if(typeof document!=='undefined') (()=>{
     ge('Depth').setAttribute('aria-pressed','false');
     ge('Done').textContent=T('Apply');
     ge('Cancel').textContent=T('Cancel');
-    gaps.scrollTop=gridOffset;refreshGaps();
+    gaps.scrollTop=gridOffset;refreshGaps();fitGrid();
   }
   function showStack(){
     if(disposeStack)return;
@@ -485,7 +509,7 @@ if(typeof document!=='undefined') (()=>{
     ge('Stack').hidden=false;ge('Map').hidden=true;
     ge('Flat').setAttribute('aria-pressed','false');
     ge('Depth').setAttribute('aria-pressed','true');
-    ge('Done').textContent=T('Edit in 2D');ge('Cancel').textContent=T('Back');
+    ge('Done').textContent=T(fromLive?'Edit in 2D':'Apply');ge('Cancel').textContent=T('Back');
     gaps.scrollTop=0;
   }
   gaps.addEventListener('cancel',e=>{if(disposeStack){e.preventDefault();leaveStack()}});
@@ -520,14 +544,14 @@ if(typeof document!=='undefined') (()=>{
     let method=usable||(strips&&current===undefined)?'strip':'direct';
     if(!strips)method='direct';
     const TILES=20; // More strips than this are typed, not tapped.
-    const firstPer=usable?String(whole(kept[0].per)):fits(whole(lastStrip))?String(whole(lastStrip)):'';
+    const known=lastStrip||String(S.strip(identity())||'');
+    const firstPer=usable?String(whole(kept[0].per)):fits(whole(known))?String(whole(known)):'';
     const sizes=[10,7,14,15,5,6,8,12,20,21,4].filter(fits).slice(0,4).sort((a,b)=>a-b);
     const box=document.createElement('dialog');box.id='packDialog';
     box.setAttribute('aria-labelledby','packTitle');
     const chips=sizes.map(n=>'<button type="button" data-per="'+n+'" aria-label="'+T('{n} per strip',{n})+'">'+n+'</button>').join('')+(sizes.length?'<button type="button" data-other>'+T('Other')+'</button>':'');
     box.innerHTML='<form novalidate><div class="packHead"><h2 id="packTitle" tabindex="-1">'+T(host?'Opened box':'Open pack')+'</h2><p>'+(host?T('It replaces one of the boxes you typed. It is not added on top.'):(height>1?layerLabel(view)+L.sep:'')+T('row {y}, column {x}',{y,x}))+'</p></div>'+
       '<p class="packFull">'+T('Full pack: {q}',{q:'<b>'+amount(size)+'</b>'})+'</p>'+
-      '<div class="packMethod" role="group" aria-label="'+T('How to count it')+'"'+(strips?'':' hidden')+'><button type="button" data-method="strip">'+T('By strip')+'</button><button type="button" data-method="direct">'+T('By {unit}',{unit:one})+'</button></div>'+
       '<div id="packStrip">'+
       '<p class="packAsk" id="packPerAsk"><b class="packNo">1</b>'+T('{unit} in one strip',{unit:named()})+'</p>'+
       '<div class="packChips" role="group" aria-labelledby="packPerAsk"'+(sizes.length?'':' hidden')+'>'+chips+'</div>'+
@@ -535,16 +559,14 @@ if(typeof document!=='undefined') (()=>{
       '<div id="packTake" hidden><p class="packAsk" id="packTakeAsk"><b class="packNo">2</b><span id="packTakeText"></span></p>'+
       '<div id="packTiles" role="group" aria-labelledby="packTakeAsk"></div>'+
       '<div id="packTakenRow" hidden>'+stepper('packTaken',T('Strips taken out'),'')+'</div></div>'+
+      '<button type="button" class="scLink packWay" data-method="direct">'+T('No strips? It is a bottle or a jar')+'</button>'+
       '</div>'+
       '<div id="packDirect"><p class="packAsk" id="packAsk">'+T('How many {unit} are left?',{unit:many})+'</p>'+stepper('packLeft',T('{unit} left',{unit:named()}),current??'')+
-      '<div class="packChips packFractions" role="group" aria-label="'+T('Part of a full pack')+'"></div></div>'+
+      '<button type="button" class="scLink packWay" data-method="strip"'+(strips?'':' hidden')+'>'+T('It has strips. Tap them off instead')+'</button></div>'+
       '<div class="packFoot"><div class="packSum" role="status" aria-live="polite"><strong id="packFormula"></strong><span id="packOf"></span><small id="packNext"></small></div>'+
       '<p class="packError" role="alert" id="packError"></p>'+
       '<div class="packActions"><button type="button" data-act="cancel">'+T('Cancel')+'</button><button type="button" data-act="missing" hidden>'+T('Mark missing')+'</button><button type="button" data-act="full" hidden>'+T('Mark full')+'</button><button type="submit" id="packSet">'+T('Set')+'</button></div></div></form>';
     const q=s=>box.querySelector(s),form=q('form');
-    const fracs=StockMath.fractions(size);
-    q('.packFractions').innerHTML=fracs.map(f=>'<button type="button" data-left="'+f.left+'">'+L.ltr(f.label+' = '+fmt(f.left))+'</button>').join('');
-    q('.packFractions').hidden=!fracs.length;
     const wasMarked=host?current!==undefined:opened.has(id)||draft.has(id);
     const sectionTotal=(e,o)=>StockMath.calculate(kind,{...values,positions:e,open:o,openSize:String(size),shape:e.size||o.size?shapeKey():''}).total;
     const now=host?host.total(current):sectionTotal(draft,opened);
@@ -565,7 +587,6 @@ if(typeof document!=='undefined') (()=>{
       return {per,n,tiles,taken,left:per===null||taken===null?null:n?size-taken*per:0,blank:!n||!taken};
     }
     function render(){
-      for(const b of box.querySelectorAll('[data-method]'))b.setAttribute('aria-pressed',String(b.dataset.method===method));
       q('#packStrip').hidden=method!=='strip';q('#packDirect').hidden=method!=='direct';
       const r=read(),{left,blank}=r,strip=method==='strip';
       if(strip){
@@ -587,18 +608,19 @@ if(typeof document!=='undefined') (()=>{
           t.setAttribute('aria-label',T(gone?'Strip {n}, taken out':'Strip {n}, in the pack',{n:+t.dataset.tile+1}));
         }
       }
-      for(const c of box.querySelectorAll('[data-left]'))c.setAttribute('aria-pressed',String(!strip&&+c.dataset.left===left));
       const badFit=strip&&r.per>0&&!r.n,tooMany=strip&&r.n>0&&r.taken>r.n;
       const state=blank||badFit||tooMany?'blank':StockMath.openState(left,size);
       const formula=left===null||blank||badFit||tooMany?'':strip?fmt(size)+' − '+fmt(r.taken)+' × '+fmt(r.per)+' = '+fmt(left):fmt(left);
       q('#packFormula').textContent=formula&&L.ltr(formula);
       q('#packOf').textContent=formula&&left<=size?T('of {q} left, {n} used',{q:amount(size),n:fmt(size-left)}):'';
+      const noStrip=strip&&r.per===0&&/^0+$/.test(StockMath.digits(q('#packPer0').value).trim());
       q('#packError').textContent=left===null?T('Use whole numbers only, 0–9.'):
+        noStrip?T('A strip holds at least 1. Type the number printed on one strip.'):
         badFit?T('A full pack of {q} is not made of strips of {n}. Check the strip size.',{q:amount(size),n:fmt(r.per)}):
         tooMany?T('More strips than a full pack holds ({n}).',{n:fmt(r.n)}):
         state==='empty'?T(host?'Nothing left means this box is empty. Take it off the number of boxes.':'Nothing left means this pack is empty. Mark it missing instead.'):
         state==='full'?T(host?'That is a full box. It is already in the number of boxes.':'That is a full pack. Mark it full instead.'):
-        state==='over'?T(host?'More than a full box ({n}). Check the strip size.':'More than a full pack ({n}). Count stock outside this pack as Loose outside the map.',{n:fmt(size)}):'';
+        state==='over'?T(host?'More than a full box ({n}). Check the strip size.':'More than a full pack ({n}). A pack cannot hold more than that. Check the strip size.',{n:fmt(size)}):'';
       q('[data-act="missing"]').hidden=!!host||state!=='empty';
       if(host){q('[data-act="full"]').textContent=T('Remove');q('[data-act="full"]').hidden=!wasMarked}else
       q('[data-act="full"]').hidden=!(state==='full'||wasMarked);
@@ -712,11 +734,13 @@ if(typeof document!=='undefined') (()=>{
       '<button id="gapDepth" aria-controls="gapStack" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-cube"/></svg>'+T('3D view')+'</button></div>'+
       '<div id="gapStack" hidden></div>'+
       '<div id="gapMap"><div id="gapLevels" role="group" aria-label="'+T('Choose a layer')+'" '+(height>1?'':'hidden')+'></div>'+
-      '<div id="gapAction" role="group" aria-label="'+T('Edit positions')+'" '+(single()?'hidden':'')+'><button id="gapMissing">'+T('Missing pack')+'</button><button id="gapOpen">'+T('Open pack')+'</button></div>'+
+      '<div class="gapBar"><div id="gapAction" role="group" aria-label="'+T('Edit positions')+'" '+(single()?'hidden':'')+'><button id="gapMissing">'+T('Missing pack')+'</button><button id="gapOpen">'+T('Open pack')+'</button></div>'+
+      '<div class="gapBack"><button id="gapUndo" aria-label="'+T('Undo')+'" title="'+T('Undo')+'"><svg class="i" aria-hidden="true"><use href="#i-undo"/></svg></button><button id="gapRedo" aria-label="'+T('Redo')+'" title="'+T('Redo')+'"><svg class="i" aria-hidden="true"><use href="#i-redo"/></svg></button></div></div>'+
       '<p id="gapHelp">'+T('Tap each space that is empty. Tap it again to put it back. Tap a number for a whole row or column.')+'</p>'+
-      '<div id="gapScroll" dir="ltr"><div id="gapGrid"></div></div>'+
+      '<div class="gapWrap" id="gapWrap"><div id="gapScroll" dir="ltr"><div class="gapSide" dir="auto">'+T('Back of the shelf')+'</div><div id="gapGrid"></div><div class="gapSide" dir="auto">'+T('Front of the shelf')+'</div></div><i class="gapFade l"></i><i class="gapFade r"></i><i class="gapFade u"></i><i class="gapFade d"></i></div>'+
+      '<p id="gapSpan" role="status" hidden></p>'+
       '<div class="gapKey"><span>'+T('Full')+'</span><span>'+T('Missing')+'</span><span id="gapMixed">'+T('Some layers')+'</span></div>'+
-      '<div class="gapTools"><button id="gapUndo"><svg class="i" aria-hidden="true"><use href="#i-undo"/></svg>'+T('Undo')+'</button><button id="gapRedo"><svg class="i" aria-hidden="true"><use href="#i-redo"/></svg>'+T('Redo')+'</button><button id="gapClear">'+T('Restore all layers')+'</button></div></div></div>'+
+      '<div class="gapTools"><button id="gapClear">'+T('Restore all layers')+'</button></div></div></div>'+
       '<div class="gapFoot"><div role="status"><strong id="gapResult"></strong><div id="gapInfo"></div></div><button id="gapDone">'+T('Apply')+'</button></div>';
     ge('Help').dataset.default=ge('Help').textContent;
     const levels=ge('Levels');
@@ -731,8 +755,42 @@ if(typeof document!=='undefined') (()=>{
       pieces.push('<button class="'+(x&&y?'gapCell':'gapEdge')+'" data-y="'+y+'" data-x="'+x+'" aria-label="'+label+'">'+(x&&y?'':y||x)+'</button>');
     }
     grid.innerHTML=pieces.join('');
-    refreshGaps();gaps.showModal();gaps.scrollTop=0;keep();
+    levels.classList.toggle('few',height<6);
+    ge('Scroll').addEventListener('scroll',()=>{if(!spanFrame)spanFrame=requestAnimationFrame(()=>{spanFrame=0;gridSpan()})},{passive:true});
+    refreshGaps();gaps.showModal();gaps.scrollTop=0;fitGrid();keep();
   }
+  // A shelf wider or deeper than the screen ends on half a space, so it never looks finished,
+  // and one line says which columns and rows are in view.
+  let spanFrame=0;
+  function fitGrid(){
+    const box=ge('Scroll'),grid=ge('Grid');if(!box||!grid||!gaps.open||!box.clientWidth)return;
+    grid.classList.remove('wide');grid.style.removeProperty('--cell');box.style.maxHeight='';
+    const g=parseFloat(getComputedStyle(grid).columnGap)||5,W=box.clientWidth;
+    if(42+gridCols*(42+g)>W+1){
+      const whole=Math.max(1,Math.floor((W-42)/(44+g)));
+      grid.style.setProperty('--cell',Math.max(34,(W-42-g)/(whole>1?whole-.5:whole)-g).toFixed(2)+'px');grid.classList.add('wide');
+    }
+    const H=box.clientHeight,pitch=44+g;
+    if(box.scrollHeight>H+1){const rows=Math.max(1,Math.floor((H-pitch)/pitch));box.style.maxHeight=(pitch+(rows>1?rows-.5:rows)*pitch)+'px'}
+    gridSpan();
+  }
+  function gridSpan(){
+    const box=ge('Scroll'),grid=ge('Grid'),line=ge('Span');if(!box||!grid||!line)return;
+    const g=parseFloat(getComputedStyle(grid).columnGap)||5,cell=grid.querySelector('.gapCell');if(!cell)return;
+    const cw=cell.getBoundingClientRect().width,ch=cell.getBoundingClientRect().height,px=cw+g,py=ch+g;
+    const wide=box.scrollWidth>box.clientWidth+1,deep=box.scrollHeight>box.clientHeight+1;
+    const firstX=Math.min(gridCols,Math.max(1,Math.ceil((box.scrollLeft-1)/px)+1)),lastX=Math.max(firstX,Math.min(gridCols,Math.floor((box.scrollLeft+box.clientWidth+1-42-g-cw)/px)+1));
+    const firstY=Math.min(gridRows,Math.max(1,Math.ceil((box.scrollTop-1)/py)+1)),lastY=Math.max(firstY,Math.min(gridRows,Math.floor((box.scrollTop+box.clientHeight+1-ch-g-ch)/py)+1));
+    const wrap=ge('Wrap');
+    wrap.classList.toggle('moreL',wide&&box.scrollLeft>2);wrap.classList.toggle('moreR',wide&&box.scrollLeft+box.clientWidth<box.scrollWidth-2);
+    wrap.classList.toggle('moreU',deep&&box.scrollTop>2);wrap.classList.toggle('moreD',deep&&box.scrollTop+box.clientHeight<box.scrollHeight-2);
+    const parts=[];
+    if(wide)parts.push(T('Columns {a} to {b} of {n}',{a:firstX,b:lastX,n:gridCols}));
+    if(deep)parts.push(T(wide?'rows {a} to {b} of {n}':'Rows {a} to {b} of {n}',{a:firstY,b:lastY,n:gridRows}));
+    const text=parts.length?parts.join(L.sep)+'. '+T('Slide to see the rest.'):'';
+    line.hidden=!text;if(line.textContent!==text)line.textContent=text;
+  }
+  addEventListener('resize',()=>{if(gaps.open)fitGrid()});
   function refreshGaps(){
     if(gaps.open)keep();
     const loss=BigInt(draft.size);
@@ -745,7 +803,7 @@ if(typeof document!=='undefined') (()=>{
     ge('Missing').setAttribute('aria-pressed',String(!opening));
     ge('Help').textContent=bad?T('Check open packs against the new pack size or restore all layers.'):
       opening?T('Tap the opened pack, then tap the strips that were taken out. It replaces that full pack; do not also count it as extra stock.'):
-      ge('Help').dataset.default+(single()?'':!eligible?' '+T('Enter a pack size above 1 to mark open packs.'):!view?' '+T('Choose a single layer to edit open packs.'):'');
+      ge('Help').dataset.default+(single()?'':!eligible?' '+T('Enter a pack size above 1 to mark open packs.'):!view?' '+T('Choose a single layer to edit open packs.'):'')+(!view&&height>1?' '+T('In All layers a tap changes that space in every layer.'):'');
     const openByCell=new Map();
     for(const [i,left] of opened)if(!view||Math.floor(i/(gridCols*gridRows))+1===view)openByCell.set(i%(gridCols*gridRows),left);
     const whole=capacity-loss-BigInt(opened.size);ge('Result').textContent=fmt(whole)+' '+(opened.size?L.ar?itemWord(whole)+' ممتلئة':'full '+itemWord(whole):itemWord(whole));
@@ -783,12 +841,14 @@ if(typeof document!=='undefined') (()=>{
   gaps.addEventListener('click',e=>{
     const b=e.target.closest('button');if(!b||b.disabled)return;
     if(b===ge('Open')||b===ge('Missing')){opening=b===ge('Open');refreshGaps();return}
-    if(b===ge('Depth')){ge('Done').disabled=false;showStack();return}
+    if(b===ge('Depth')){showStack();return}
     if(b===ge('Flat')){fromLive=false;leaveStack();return}
     if(disposeStack){
       if(b===ge('Cancel')&&fromLive){gaps.close();return} // Opened from the picture on the count: Back returns there.
-      if(b===ge('Cancel')||b===ge('Done')){fromLive=false;leaveStack();ge('Flat').focus({preventScroll:true})}
-      return; // A 3D control must never enter the grid's edit or Apply handlers.
+      // Apply in 3D saves the map as the 2D grid left it. The picture itself changes nothing.
+      const apply=b===ge('Done')&&!fromLive;
+      if(b===ge('Cancel')||b===ge('Done')){fromLive=false;leaveStack();if(!apply)ge('Flat').focus({preventScroll:true})}
+      if(!apply||ge('Done').disabled)return; // No other 3D control may enter the grid's edit or Apply handlers.
     }
     if(b===ge('Cancel')){gaps.close();return}
     if(b===ge('Done')){
@@ -799,7 +859,7 @@ if(typeof document!=='undefined') (()=>{
       values.mapView=view;
       gaps.close();update();return;
     }
-    if(b.dataset.level!==undefined)view=+b.dataset.level;
+    if(b.dataset.level!==undefined){view=+b.dataset.level;b.scrollIntoView({block:'nearest',inline:'nearest'})}
     else if(b===ge('Undo')&&historyMaps.length){redoMaps.push(gridState());({empty:draft,opened,info}=historyMaps.pop())}
     else if(b===ge('Redo')&&redoMaps.length){historyMaps.push(gridState());({empty:draft,opened,info}=redoMaps.pop())}
     else if(b===ge('Clear')||b.dataset.x!==undefined){
@@ -863,10 +923,11 @@ if(typeof document!=='undefined') (()=>{
   const picture=k=>'<svg viewBox="0 0 44 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">'+art[k]+'</svg>';
   function packings(){
     const u=L.ar?T(packUnit()):packUnit().toLowerCase();
-    if(single())return [['cartons',T('Cartons'),T('Cartons × {unit}',{unit:u}),'cartons'],['boxes',T('One by one'),T('Counted one at a time'),'each'],['rows',T('Shelf'),T('Rows × columns × layers'),'rows']];
-    return [['cartons',T('Cartons'),T('Cartons × boxes × {unit}',{unit:u}),'cartons'],['boxes',T('Boxes'),T('Boxes × {unit}',{unit:u}),'boxes'],['rows',T('Shelf'),T('Rows × columns × layers'),'rows'],['each',T('One by one'),T('Not in boxes, counted one at a time'),'each']];
+    // Name, how the sum reads, the picture, and one plain line that says when to pick it.
+    if(single())return [['cartons',T('Cartons'),T('Cartons × {unit}',{unit:u}),'cartons',T('Sealed cartons')],['boxes',T('One by one'),T('Counted one at a time'),'each',T('Counted by hand')],['rows',T('Shelf'),T('Rows × columns × layers'),'rows',T('Stacked in even rows')]];
+    return [['cartons',T('Cartons'),T('Cartons × boxes × {unit}',{unit:u}),'cartons',T('Sealed cartons of boxes')],['boxes',T('Boxes'),T('Boxes × {unit}',{unit:u}),'boxes',T('Boxes counted by hand')],['rows',T('Shelf'),T('Rows × columns × layers'),'rows',T('Stacked in even rows')],['each',T('One by one'),T('Counted one at a time'),'each',T('Not in boxes')]];
   }
-  const tiles=()=>'<div class="scTiles" role="group" aria-label="'+T('How is it packed?')+'">'+packings().map(([v,name,sum,pic])=>'<button type="button" data-layout="'+v+'">'+picture(pic)+'<b>'+name+'</b><small>'+sum+'</small>'+(v==='rows'&&window.PharmacyStack?'<em class="scTag">'+ico('cube')+T('See it in 3D')+'</em>':'')+'</button>').join('')+'</div>';
+  const tiles=()=>'<div class="scTiles" role="group" aria-label="'+T('How is it packed?')+'">'+packings().map(([v,name,sum,pic,when])=>'<button type="button" data-layout="'+v+'">'+picture(pic)+'<b>'+name+'</b><span class="scWhen">'+when+'</span><small>'+sum+'</small>'+(v==='rows'&&window.PharmacyStack?'<em class="scTag">'+ico('cube')+T('See it in 3D')+'</em>':'')+'</button>').join('')+'</div>';
   // The same choice once it is made: small, always in view, one tap to change.
   const packingBar=()=>'<div class="scPacking" role="group" aria-label="'+T('How is it packed?')+'">'+packings().map(([v,name,,pic])=>'<button type="button" data-layout="'+v+'" aria-pressed="'+(v===layout())+'">'+picture(pic)+'<span>'+name+'</span></button>').join('')+'</div>';
   const common=['tablet','capsule','ampoule','vial','pen'];
@@ -921,12 +982,12 @@ if(typeof document!=='undefined') (()=>{
     let html='';
     if(flat&&solo())html+=row('count',named(),unitMenu());
     else{
-      html+=row(flat?'count':'groups',byRow?T('Rows'):flat?T('Boxes'):T('Shipping cartons'));
+      html+=row(flat?'count':'groups',byRow?T('Rows (front to back)'):flat?T('Boxes'):T('Shipping cartons'));
       if(byRow){
-        html+=row('count',T('Columns'));
+        html+=row('count',T('Columns (left to right)'));
         html+=row('layers',T('Layers (height)'));
         if(window.PharmacyStack)html+='<div class="scLive" id="scLive" hidden><button type="button" id="scLiveOpen" aria-haspopup="dialog"><canvas id="scLiveCanvas" role="img"></canvas><span class="scTag">'+ico('cube')+T('3D view')+'</span></button><p id="scLiveNote"></p></div>';
-        html+='<div class="scGapRow"><button id="scGaps" aria-haspopup="dialog"><span class="scGapText" role="status" aria-live="polite"><b id="scPacks"></b><span class="scGapLine"><small id="scGapLabel"></small><span id="scMini" dir="ltr" aria-hidden="true"></span></span></span>'+ico('chev-r')+'</button><button id="scRestore" hidden>'+T('Reset gaps')+'</button></div>';
+        html+='<div class="scGapRow"><button id="scGaps" aria-haspopup="dialog"><span class="scGapText" role="status" aria-live="polite"><b id="scPacks"></b><span class="scGapLine"><small id="scGapLabel"></small><span id="scMini" dir="ltr" aria-hidden="true"></span></span></span>'+ico('chev-r')+'</button><button id="scRestore" hidden>'+T('Reset map')+'</button></div>';
       }else if(!flat&&!S)html+=row('count',T('Boxes per carton'));
       if(S&&!flat)html+=byRow?'<div class="scRow scTerm scUnitOnly"><span class="scOp" aria-hidden="true">=</span><div class="scPick">'+unitMenu()+per(T('one in each space'))+'</div></div>':row('count',T('{unit} per carton',{unit:named()}),unitMenu()+per(T('in each carton')));
       if(!S)html+=row('size',T('{unit} per box',{unit:named()}),unitMenu()+per(T('in each box')));
@@ -974,7 +1035,7 @@ if(typeof document!=='undefined') (()=>{
       '<button id="scAdd">'+ico('plus')+T('Add section')+'</button></div></div>'+
       '<div class="scResult"><div role="status" aria-live="polite" aria-atomic="true"><div class="scTotal"><span id="scTotalLabel">'+T('Total')+'</span> <strong id="scNumber"></strong></div><div id="scFormula" dir="ltr"></div><div id="scMessage"></div></div>'+
       '<div id="scAgain" hidden><span>'+T('Copied')+'.</span><button data-again>'+T('New count')+'</button></div>'+
-      '<div id="scKeyboard"><button type="button" id="scNext">'+T('Next')+'</button><button type="button" id="scDone">'+T('Done')+'</button></div><div class="scActions"><button id="scCopy">'+ico('copy')+T('Copy')+'</button><button id="scLog">'+T('Review')+'</button></div></div>';
+      '<div id="scKeyboard"><button type="button" id="scNext">'+T('Next')+'</button><button type="button" id="scDone" aria-label="'+T('Hide keyboard')+'" title="'+T('Hide keyboard')+'">'+ico('chev-d')+'</button></div><div class="scActions"><button id="scCopy">'+ico('copy')+T('Copy total')+'</button><button id="scLog">'+T('Review')+'</button></div></div>';
     drawing=false;
     el('Strength').value=medStrength;
     const nameInput=el('Name'),nameText=el('NameText');
@@ -1068,13 +1129,22 @@ if(typeof document!=='undefined') (()=>{
     update();
     if(!priorProduct)trackProduct();
     if(focus)(el(focus)||(focus==='Layout'||focus==='Unit'?panel.querySelector('.scTiles button,.scPacking [aria-pressed=true],.scChips button'):null))?.focus({preventScroll:true});
+    if(focus==='Layout'||focus==='Unit'){const tl=panel.querySelector('.scTiles'),foot=panel.querySelector('.scResult');if(tl&&foot){const over=tl.getBoundingClientRect().bottom-foot.getBoundingClientRect().top+10;if(over>0)panel.scrollTop+=over}}
     panel.scrollTop=scroll;
+  }
+  // The pack size typed now against the one remembered from the last saved count.
+  function sizeChange(){
+    if(!sameAsLast||!given||single())return null;
+    const clean=v=>{const t=StockMath.digits(String(v??'')).trim();return /^[0-9]{1,9}$/.test(t)&&Number(t)>0?String(Number(t)):''};
+    const now=[...new Set(sections.filter(s=>!s.values.each).map(s=>clean(s.values.size)).filter(Boolean))].filter(x=>x!==clean(given));
+    return now.length?{a:fmt(Number(clean(given))),b:now.map(x=>fmt(Number(x))).join(', ')}:null;
   }
   function update(){
     saveSection();el('Again').hidden=true;
+    {const same=el('Same'),ch=same&&sizeChange();if(same){same.textContent=ch?T('Pack size changed: {a} at the last count, {b} now.',ch):T('Packed as at the last count. Check that it still is.');same.classList.toggle('scChanged',!!ch)}}
     const {errors,n,total:partTotal,boxes,capacity}=StockMath.calculate(kind,values);
-    const amounts=sections.map(totalFor);
-    const total=amounts.includes(undefined)?undefined:amounts.reduce((a,b)=>a+b,0n);
+    const amounts=counted().map(totalFor);
+    const total=!amounts.length||amounts.includes(undefined)?undefined:amounts.reduce((a,b)=>a+b,0n);
     renderList();
     const msgs={height:T('Use at least one layer.'),whole:T('Use whole numbers only, 0–9.'),length:T('Use up to 9 digits.'),positive:T('Enter at least 1 per pack.')};
     panel.querySelectorAll('input[data-key]').forEach(field=>{
@@ -1106,7 +1176,7 @@ if(typeof document!=='undefined') (()=>{
       const oversized=!!capacity&&!errors.gaps&&!StockMath.canMap(n);
       el('Gaps').disabled=!capacity||!!errors.gaps||oversized;
       el('Restore').hidden=!errors.gaps&&!errors.open;
-      el('Restore').textContent=T(n.open?'Reset map':'Reset gaps');
+      el('Restore').textContent=T('Reset map');
       const broken=!!errors.gaps||!!errors.open;
       label.parentElement.parentElement.parentElement.classList.toggle('scGapWarning',broken);
       const ask=single()?T('Any missing? Tap them off here'):T('Any missing or opened? Tap them off here');
@@ -1125,7 +1195,7 @@ if(typeof document!=='undefined') (()=>{
     const ready=total!==undefined&&chosen2();
     readyNow=ready;syncGo();
     let formula='';
-    if(ready){
+    if(ready&&partTotal!==undefined){
       // Same terms as the card above, so the sum can be read from top to bottom.
       if(byRow)formula=single()?fmt(capacity-n.gaps):fmt(capacity-n.gaps-n.open)+' × '+fmt(n.size)+(n.open?' + '+fmt(n.remaining):'');
       else if(n.open)formula=fmt(boxes-n.open)+' × '+fmt(n.size)+' + '+fmt(n.remaining); // Full boxes, then what is left in the opened ones.
@@ -1134,7 +1204,7 @@ if(typeof document!=='undefined') (()=>{
       if(n.loose)formula+=' + '+fmt(n.loose);
     }
     // While a later section is still empty, what is already counted stays on screen as "So far", never as a total of 0.
-    const counted=amounts.filter(a=>a!==undefined),soFar=!ready&&sections.length>1&&counted.length?counted.reduce((a,b)=>a+b,0n):undefined;
+    const done=amounts.filter(a=>a!==undefined),soFar=sections.length>1&&done.length>0&&(!ready||untouched(sections[currentSection]))?done.reduce((a,b)=>a+b,0n):undefined;
     const shownTotal=ready?total:soFar;
     el('TotalLabel').textContent=T(soFar!==undefined?'So far':'Total');
     const result=(shownTotal!==undefined?fmt(shownTotal):'0')+' '+unitName(shownTotal);
@@ -1145,7 +1215,7 @@ if(typeof document!=='undefined') (()=>{
     el('Formula').textContent=sections.length>1?(ready?amounts.map(fmt).join(' + '):''):/[×+]/.test(formula)?formula:'';
     const stuck=incomplete();
     el('Message').textContent=ready?'':!kindSet?T('Choose what you are counting.'):!layoutSet?T('Choose how it is packed.'):partTotal!==undefined&&stuck>=0?T('Section {n} is incomplete.',{n:stuck+1}):errors.boxes==='count'?T('More opened boxes than boxes. Check the number of boxes.'):errors.boxes?T('An opened box no longer fits the box size. Tap it to check.'):Object.keys(errors).length?T('Check the highlighted numbers.'):byRow&&boxes!==undefined&&!single()?T('Enter the pack size for the unit total.'):T('Fill in the blank counts.');
-    latestNote=ready?sections.map((s,i)=>(sections.length>1?'#'+(i+1)+' ':'')+describe(s)).join(' | '):'';
+    latestNote=ready?counted().map((s,i,all)=>(all.length>1?'#'+(i+1)+' ':'')+describe(s)).join(' | '):'';
     const v=chosen();
     const caption=[L.product(displayName(v),medStrength.trim()),available().length>1||v?.kind==='tube'?L.form(v?.form||''):''].filter(Boolean).join(' ');
     const what=el('Product');
@@ -1163,7 +1233,7 @@ if(typeof document!=='undefined') (()=>{
     what.classList.toggle('scGapWarning',!!problem);
     latest=ready?total:null;el('Log').disabled=!ready||!!problem;
     if(problem)el('Message').textContent=problem;
-    el('Copy').disabled=!ready;el('Copy').lastChild.textContent=T('Copy');
+    el('Copy').disabled=!ready;el('Copy').lastChild.textContent=T('Copy total');
     copyText=ready?result:'';
     const fieldList=visibleFields();
     fieldList.forEach((f,i)=>f.enterKeyHint=!setup&&i===fieldList.length-1?'done':'next');
@@ -1297,15 +1367,17 @@ if(typeof document!=='undefined') (()=>{
       if(!await ask(T('Mark every position in this section as full?'),T('Reset map')))return;
       Object.assign(values,{shape:'',positions:new Set(),open:new Map(),openDrafts:new Map(),openInfo:new Map()});update();return;
     }
-    if(b.id==='scHelp'){PharmacyGuide.open(byRow?'shelf':'cartons');return}
+    if(b.id==='scHelp'){PharmacyGuide.open('cartons');return}
     if(b.id==='scClose')panel.close();
     if(b.id==='scLog'&&latest!==null){
+      // A section with nothing typed is not part of the count.
+      if(counted().length<sections.length){sections=counted();currentSection=Math.min(currentSection,sections.length-1);({values,byRow}=sections[currentSection]);flat=!byRow&&!!sections[currentSection].flat}
       const mine=onCard(),v=chosen(),form=mine?mine.form:v?.kind==='unit'&&kind==='unit'?'':kind==='tablet'&&caplet?'Caplet':U.formOf(v,kind);
       const name=v?.title||medName.trim();
       trackProduct();keep();
       const sizes=single()?[]:[...new Set(sections.filter(s=>!s.values.each).map(s=>Number(StockMath.calculate(kind,s.values).n.size)))];
       try{
-        if(!storageOK||!S.write('tally',{draftId,baseline,started,needsCheck,sizes,fromCard:!!mine,cardItem:mine?.item||'',layout:layoutOf(sections[0].byRow,sections[0].flat,sections[0].values),requireForm:!mine&&!!v&&!form,name,strength:medStrength.trim(),unit:mine?mine.unit:kind,quantity:Number(latest),form,variant:v?.code||'',note:latestNote,lines:sections.map(x=>({note:describe(x),total:Number(totalFor(x))}))}))throw Error();
+        if(!storageOK||!S.write('tally',{draftId,baseline,started,needsCheck,sizes,sizeChange:sizeChange(),strip:stripKinds.includes(kind)&&Number(lastStrip)||0,fromCard:!!mine,cardItem:mine?.item||'',layout:layoutOf(sections[0].byRow,sections[0].flat,sections[0].values),requireForm:!mine&&!!v&&!form,name,strength:medStrength.trim(),unit:mine?mine.unit:kind,quantity:Number(latest),form,variant:v?.code||'',note:latestNote,lines:sections.map(x=>({note:describe(x),total:Number(totalFor(x))}))}))throw Error();
         working=false;panel.inert=true; // A tap while the next page opens would change the screen, not the review.
         location.assign('ledger.html?review=1')
       }catch{working=true;panel.inert=false;el('Message').textContent=T('Enable session storage to transfer a count.')}
@@ -1316,13 +1388,13 @@ if(typeof document!=='undefined') (()=>{
     if(b.id==='scOpenBox'||b.dataset.openbox){openBox(b.dataset.openbox===undefined?-1:Number(b.dataset.openbox));return}
     if(b.dataset.dropbox){values.openBoxes.splice(Number(b.dataset.dropbox),1);saveSection();draw();keep();return}
     if(b.id==='scCopy'&&copyText){
-      try{await navigator.clipboard.writeText(copyText);b.lastChild.textContent=T('Copied');if(!medName.trim())el('Again').hidden=false}
+      try{await navigator.clipboard.writeText(copyText);b.lastChild.textContent=T('Total copied');if(!medName.trim())el('Again').hidden=false}
       catch{const r=document.createRange();r.selectNodeContents(el('Number'));const s=window.getSelection();s.removeAllRanges();s.addRange(r);b.lastChild.textContent=T('Select and copy')}
-      clearTimeout(timer);timer=setTimeout(()=>{b.lastChild.textContent=T('Copy')},2000);
+      clearTimeout(timer);timer=setTimeout(()=>{b.lastChild.textContent=T('Copy total')},2000);
     }
   });
   function initialize(d){
-    working=true;draftId=crypto.randomUUID();baseline=null;started=Date.now();needsCheck=false;priorProduct='';storageOK=true;
+    working=true;lastStrip='';draftId=crypto.randomUUID();baseline=null;started=Date.now();needsCheck=false;priorProduct='';storageOK=true;
     captureStart();
     sections=[];currentSection=0;
     medicine=d||null;medName=d?.title||'';medStrength='';originalName=U.normText(medName);
@@ -1345,7 +1417,7 @@ if(typeof document!=='undefined') (()=>{
     }
     startedFrom={name:medName,strength:medStrength,kind,form:c.form,unit:c.unit,item:c.item};priorProduct='';askUnit=false;
   }
-  function open(d,edit=false,card=null){
+  function open(d,edit=false,card=null,opts=null){
     if(panel.open)return;
     const saved=S.read('draft');
     if(S.read('pending')){location.assign('ledger.html?review=1');return}
@@ -1363,9 +1435,9 @@ if(typeof document!=='undefined') (()=>{
     el('Resume').onclick=()=>restore(saved);
     el('Fresh').onclick=async()=>{if(await ask(T('Discard the unfinished calculation? Logged stock will not change.'),T('Discard')))begin()};
     el('CloseDraft').onclick=()=>panel.close();
-    panel.showModal();if(edit)restore(saved);
+    panel.showModal();if(edit)restore(saved,opts);
   }
-  window.editStockCalculation=()=>S.ready?S.ready.then(()=>open(null,true)):open(null,true);
+  window.editStockCalculation=o=>S.ready?S.ready.then(()=>open(null,true,null,o)):open(null,true,null,o);
   window.countStockCard=c=>S.ready?S.ready.then(()=>open(null,false,c)):open(null,false,c);
   panel.addEventListener('close',()=>{finishTyping();working=false;panel.inert=false});
   window.addEventListener('pageshow',e=>{

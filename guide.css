@@ -75,3 +75,24 @@
 .guideLegal{margin-top:28px;padding-top:18px;border-top:1px solid var(--line);display:grid;gap:10px}
 .guideLegal h3{margin:0 0 2px;font-size:1rem}
 .guideLegal .outline{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:50px}
+
+/* Pictured lesson and the word list */
+.guideBody ul.guideSteps{padding-inline-start:2px;gap:16px;grid-template-columns:minmax(0,1fr)}
+.guideSteps li{min-width:0}
+.guideSteps li>p{margin:0;display:grid;grid-template-columns:26px minmax(0,1fr);gap:10px;align-items:start}
+.guideSteps .guideArt{min-width:0;justify-items:stretch}
+.guideSteps .guideArt>*{min-width:0;justify-self:center;max-width:100%}
+.guideNo{flex:none;display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--selected,var(--surface));color:var(--primary);font-size:.9rem;font-weight:700}
+.guideArt{padding:14px 12px;margin-bottom:8px;border-radius:16px}
+.guideArt .artMap{grid-template-columns:repeat(5,36px)}.guideArt .artMap i{height:32px}
+.guideArt .artSum b{font-size:1.35rem}
+.guideArt .artFlow span{padding:10px 6px}.guideArt .artFlow svg.i{width:28px;height:28px}
+.artBars{display:grid;gap:8px;width:100%}
+.artBars div{display:grid;grid-template-columns:76px 1fr 44px;align-items:center;gap:8px}
+.artBars i{height:14px;border-radius:7px;background:var(--primary)}
+.artBars i.less{background:var(--missing-ink,var(--negative))}
+.artBars b{font-variant-numeric:tabular-nums;text-align:end}
+.artBars p{margin:2px 0 0;color:var(--negative);font-weight:650;text-align:center}
+.artSave .artDone{background:var(--primary);color:var(--on-primary);justify-content:center}
+.artSave .artDone svg{color:var(--on-primary)}.artSave .artDone span{flex:none}
+.wordsLink{display:block;margin:10px auto 0;min-height:44px;padding:6px 8px;background:none;border:0;color:var(--primary);text-decoration:underline;text-underline-offset:4px;font:500 .95rem/1.3 system-ui;cursor:pointer}

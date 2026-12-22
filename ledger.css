@@ -399,3 +399,15 @@ body{background:var(--page)}
 
 .pWhy{margin:6px 0 0;color:var(--text-2);font-size:.92rem;text-align:center}
 .paperItem .pFirst{width:100%}
+
+/* Paper: lines grouped by medicine, the difference on the closed row */
+.pGroup{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:14px 4px 2px;font:700 .95rem/1.3 system-ui;color:var(--text)}
+.pGroup:first-child{margin-top:2px}
+.pGroup small{font-weight:500;color:var(--text-2);white-space:nowrap}
+.pRow .eQty{display:grid;justify-items:end}
+.pRow .pDiff{font-size:.82rem;font-weight:650;color:var(--negative)}
+.eActs .textBtn.del{color:var(--text-2);font-weight:500}
+.waitTag{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--open,var(--surface));color:var(--open-ink,var(--text));font-style:normal;font-size:.8rem;font-weight:650}
+.cards.found{margin-bottom:10px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+#returnCount{margin:0 0 14px;width:100%}
+@media print{#returnCount{display:none!important}}
