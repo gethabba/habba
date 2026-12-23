@@ -1,7 +1,7 @@
 /* Privacy policy. The same text is shown in the app and on the web page that
    scripts/store-page.mjs writes, so the two can never disagree. */
 const PharmacyPrivacy=(()=>{
-  const L=PharmacyLang,T=L.T,facts={email:'habbaapp@gmail.com',date:'2026-12-21'};
+  const L=PharmacyLang,T=L.T,facts={email:'habbaapp@gmail.com',date:'2026-12-23'};
   const summary='Habba does not collect, send or sell any information. The developer cannot see what you enter.';
   const sections=[
     ['What Habba keeps on your phone',['Names of medicines and items, strengths and forms, amounts, batch numbers, expiry dates, references, notes, stock limits, paper marks and unfinished counts.','Your choice of language and appearance, and the pack sizes you used last.']],
@@ -11,6 +11,7 @@ const PharmacyPrivacy=(()=>{
     ['Deleting your information',['You can delete one entry, one card or all data inside the app.','Lines you mark as copied to paper are deleted from the phone 10 seconds later. The balance of each card stays.','Deleting the app deletes its entries from the phone. Files you exported and backups you made are not deleted.']],
     ['Security',['Your entries are protected by the lock on your phone. Habba has no password of its own, so keep your phone locked.']],
     ['Children',['Habba is made for adults who work with pharmacy stock. It is not meant for children.']],
+    ['An independent tool',['Habba is an independent tool. It is not made, endorsed or approved by any health facility, employer, ministry or government body.']],
     ['Changes to this policy',['If this policy changes, the new text and its date are shown here.']],
     ['Contact',['Questions about privacy: {email}']]
   ];
@@ -35,9 +36,10 @@ const PharmacyPrivacy=(()=>{
 /* Terms and conditions of use. Accepted once on each phone, before Habba is used; asked again
    whenever the text changes (change the version). Readable at any time from the menu. */
 const PharmacyTerms=(()=>{
-  const L=PharmacyLang,T=L.T,version='2026-12-21',key='personal-terms';
+  const L=PharmacyLang,T=L.T,version='2026-12-23',key='personal-terms';
   const intro='Habba is a supplementary working tool designed to assist pharmacists in performing stock counts, calculating stock balances and facilitating routine stock reconciliation.';
   const scope='Habba is not a healthcare or medical application. It gives no medical advice, and it does not collect, store or process any patient data or health information.';
+  const independent='Habba is an independent tool. It is not made, endorsed or approved by any health facility, employer, ministry or government body.';
   const points=[
     ['Regulatory compliance','The use of Habba does not replace or supersede any government or local policies, procedures or regulatory requirements governing pharmaceutical stock management and documentation.'],
     ['Official documentation','All transactions must be documented in the designated official stock registers in accordance with applicable government and local policies and procedures.'],
@@ -49,7 +51,7 @@ const PharmacyTerms=(()=>{
   ];
   const agree='I acknowledge that I have read and understood the above conditions and agree to use this tool in accordance with applicable government and local policies and procedures.';
   const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
-  const body=()=>'<h3>'+esc(T('Purpose and Scope'))+'</h3><p>'+esc(T(intro))+'</p><p class="termsScope">'+esc(T(scope))+'</p><ul class="termsList">'+points.map(([k,v])=>'<li><b>'+esc(T(k))+':</b> '+esc(T(v))+'</li>').join('')+'</ul>';
+  const body=()=>'<h3>'+esc(T('Purpose and Scope'))+'</h3><p>'+esc(T(intro))+'</p><p class="termsScope">'+esc(T(scope))+'</p><p class="termsScope">'+esc(T(independent))+'</p><ul class="termsList">'+points.map(([k,v])=>'<li><b>'+esc(T(k))+':</b> '+esc(T(v))+'</li>').join('')+'</ul>';
   const accepted=()=>{try{return localStorage.getItem(key)===version}catch{return false}};
   let sheet,waiting=null;
   function build(){
@@ -88,5 +90,5 @@ const PharmacyTerms=(()=>{
     if(waiting)return new Promise(res=>{const before=waiting;waiting=ok=>{before(ok);res(ok)}});
     return new Promise(res=>{waiting=res;show(true)});
   }
-  return {open,gate,accepted,version,points,intro,scope,agree};
+  return {open,gate,accepted,version,points,intro,scope,independent,agree};
 })();

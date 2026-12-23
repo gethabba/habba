@@ -44,6 +44,7 @@ Object.assign(PharmacyLang.words,{
   'Getting ready…':'جارٍ التجهيز…',
   'Your entries stay on this device. They are not sent to anyone. Never write patient details.':'تبقى قيودك على هذا الجهاز. ولا تُرسل إلى أي جهة. لا تكتب بيانات المرضى أبدًا.',
   'Habba is a counting tool. It is not a medical device and gives no medical advice.':'حبّة أداة للعد. ليس جهازًا طبيًا ولا يقدّم نصائح طبية.',
+  'Habba is an independent tool. It is not made, endorsed or approved by any health facility, employer, ministry or government body.':'حبّة أداة مستقلة. ليس من صنع أي منشأة صحية أو جهة عمل أو وزارة أو جهة حكومية، ولا باعتماد أو موافقة أي منها.',
   'This browser does not allow Habba to save. Leave private browsing, or use another browser.':'لا يسمح هذا المتصفح لحبّة بالحفظ. اخرج من التصفح الخاص أو استخدم متصفحًا آخر.',
   'Back up':'نسخ احتياطي',
   'Back up first':'نسخ احتياطي أولًا',
