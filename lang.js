@@ -176,7 +176,7 @@ const PharmacyLang=(()=>{
     'Find a balance or an entry':'البحث عن رصيد أو قيد','{cards} shows every balance. Tap a card to see its entries.':'تعرض {cards} كل الأرصدة. اضغط على بطاقة لرؤية قيودها.','{history} shows all entries, newest first. Use the search box to find a medicine.':'تعرض {history} كل القيود من الأحدث إلى الأقدم. استخدم خانة البحث للوصول إلى دواء.',
     // Privacy policy
     'Privacy policy':'سياسة الخصوصية',
-    'Habba does not collect, send or sell any information. The developer cannot see what you enter.':'لا يجمع تطبيق حبّة أي معلومات ولا يرسلها ولا يبيعها. لا يستطيع المطوّر رؤية ما تدخله.',
+    'Habba does not collect, send or sell your entries. The developer cannot see them.':'لا يجمع تطبيق حبّة قيودك ولا يرسلها ولا يبيعها. ولا يستطيع المطوّر رؤيتها.',
     'What Habba keeps on your phone':'ما يحفظه حبّة على هاتفك',
     'Names of medicines and items, strengths and forms, amounts, batch numbers, expiry dates, references, notes, stock limits, paper marks and unfinished counts.':'أسماء الأدوية والأصناف وتركيزاتها وأشكالها، والكميات، وأرقام التشغيلات، وتواريخ الانتهاء، والمراجع، والملاحظات، وحدود المخزون، وعلامات الورق، والعد غير المكتمل.',
     'Your choice of language and appearance, and the pack sizes you used last.':'اختيارك للغة والمظهر، وأحجام العلب التي استخدمتها مؤخرًا.',
@@ -205,6 +205,19 @@ const PharmacyLang=(()=>{
     'If this policy changes, the new text and its date are shown here.':'إذا تغيّرت هذه السياسة يظهر النص الجديد وتاريخه هنا.',
     'Contact':'التواصل',
     'Questions about privacy: {email}':'للأسئلة عن الخصوصية: {email}',
+    'If you choose to email us, we receive your email address and what you write. We use it only to reply and to improve Habba.':'إذا اخترت مراسلتنا بالبريد الإلكتروني، يصلنا عنوان بريدك وما تكتبه. نستخدمه فقط للرد عليك ولتحسين حبّة.',
+    'If you send feedback, we receive your message, the Habba version, the type of phone, and your email address if you add it. Nothing is sent until you tap Send.':'إذا أرسلت ملاحظة، تصلنا رسالتك وإصدار حبّة ونوع الهاتف، وبريدك الإلكتروني إذا كتبته. لا يُرسل شيء قبل أن تضغط إرسال.',
+    'Feedback reaches us through a form service, FormSubmit. It says it keeps messages for 30 days.':'تصلنا الملاحظات عن طريق خدمة نماذج اسمها FormSubmit. وتذكر الخدمة أنها تحتفظ بالرسائل 30 يومًا.',
+    // Contact and feedback
+    'Feedback':'ملاحظاتك','Type of feedback':'نوع الملاحظة','Problem':'مشكلة','Idea':'فكرة','Question':'سؤال','Computer':'حاسوب',
+    'Your message':'رسالتك','Write your message first.':'اكتب رسالتك أولًا.',
+    'Do not write patient details or real stock numbers.':'لا تكتب بيانات المرضى ولا أرقام المخزون الحقيقية.',
+    'Your entries are not added. We also see: {info}':'لا تُضاف قيودك. نرى أيضًا: {info}',
+    'Send':'إرسال','Sending…':'جارٍ الإرسال…','Your email, only if you want a reply':'بريدك الإلكتروني، فقط إذا أردت ردًا',
+    'Check your email address, or leave it empty.':'راجع عنوان بريدك أو اتركه فارغًا.','Thank you. Your feedback was sent.':'شكرًا لك. وصلت ملاحظتك.',
+    'Not sent. Check your internet and tap Send again. Your message is still here.':'لم تُرسل. تأكد من الإنترنت ثم اضغط إرسال مرة أخرى. رسالتك ما زالت هنا.',
+    'If your email app did not open, write to {email}.':'إذا لم يفتح تطبيق البريد، فاكتب إلى {email}.',
+    'Copy address':'نسخ العنوان','Address copied.':'تم نسخ العنوان.','Hold the address to copy it.':'اضغط مطولًا على العنوان لنسخه.',
     'Last updated: {date}':'آخر تحديث: {date}',
     // Deleting and erasing
     'Delete':'حذف',

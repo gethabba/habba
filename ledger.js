@@ -399,6 +399,8 @@ $('cards').onclick=()=>switchTo(false);$('historyBtn').onclick=()=>switchTo(true
 $('all').onclick=()=>{switchTo(!backToCards);if(heldSearch){$('match').value=heldSearch;heldSearch='';render()}scrollTo(0,listPlace)};
 $('match').oninput=$('filter').onchange=()=>{shown=part;render()};
 $('openPrivacy').onclick=()=>{$('moreMenu').open=false;PharmacyPrivacy.open()};
+$('openFeedback').onclick=()=>{$('moreMenu').open=false;PharmacyContact.feedback()};
+$('openContact').onclick=()=>{$('moreMenu').open=false;PharmacyContact.open()};
 $('openTerms').onclick=()=>{$('moreMenu').open=false;PharmacyTerms.open()};
 $('footTerms').onclick=()=>PharmacyTerms.open();
 $('footPrivacy').onclick=()=>PharmacyPrivacy.open();

@@ -80,7 +80,7 @@ svg.i{width:calc(22px*var(--ts,1));height:calc(22px*var(--ts,1))}
 :root{--sheet:calc(100dvh - max(8px,env(safe-area-inset-top,0px) + 8px))}
 @media(max-width:480px){dialog{max-height:min(96dvh,var(--sheet))}}
 /* iPhone keyboard open (set by native.js): the sheet ends above the keyboard. */
-.kbOpen :is(#editor,#limits,#packDialog)[open]{--safe:env(safe-area-inset-top,0px);position:fixed;inset:calc(var(--kbTop) + var(--safe)) 0 auto;margin:0 auto;max-height:calc(var(--kbView) - var(--safe))}
+.kbOpen :is(#editor,#limits,#packDialog,#feedback)[open]{--safe:env(safe-area-inset-top,0px);position:fixed;inset:calc(var(--kbTop) + var(--safe)) 0 auto;margin:0 auto;max-height:calc(var(--kbView) - var(--safe))}
 .kbOpen .editActions{padding-bottom:10px}
 /* The bar above the tab bar sits exactly on it, also when enlarged text makes the tab bar taller. */
 :root{--tabH:calc(64px + (var(--ts,1) - 1)*45px)}
